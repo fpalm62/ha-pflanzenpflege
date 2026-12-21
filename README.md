@@ -26,7 +26,7 @@ Aktuell vorhanden:
 
 Über HACS (bzw. den Home-Assistant-Marketplace) als benutzerdefiniertes Repository:
 
-1. Repository `fpalm62/ha-plant-care` mit der Kategorie *Integration* hinzufügen
+1. Repository `fpalm62/ha-pflanzenpflege` mit der Kategorie *Integration* hinzufügen
 2. Integration herunterladen und Home Assistant neu starten
 3. Unter Einstellungen > Geräte & Dienste die Integration "Pflanzenpflege" hinzufügen
 4. Pflanzen über "Pflanze hinzufügen" anlegen
