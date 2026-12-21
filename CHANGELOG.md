@@ -4,6 +4,12 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.5.2] - 2026-12-21
+
+### Geändert
+- Artdaten werden jetzt auch mit der Kategorie `poison` abgerufen, bereits zwischengespeicherte Arten werden einmal neu geladen
+- Neues Attribut `species_extra` zeigt Felder der Art, die noch nicht ausgewertet werden (zum Prüfen der Giftigkeitsdaten)
+
 ## [0.5.1] - 2026-12-21
 
 ### Behoben

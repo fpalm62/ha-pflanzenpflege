@@ -33,7 +33,7 @@ from .const import (
 )
 from .history import HistoryStore
 from .model import Plant
-from .plantbook import PlantbookCache, care_texts, species_hints
+from .plantbook import PlantbookCache, care_texts, extra_fields, species_hints
 from .rain import RainTracker
 from .weather import WeatherWatcher, is_raining_now
 
@@ -176,6 +176,8 @@ class PlantCareManager:
                     detail, reading.temperature_c, reading.humidity_pct, plant.light
                 )
             )
+            if extra := extra_fields(detail):
+                attrs["species_extra"] = extra
             texts = care_texts(detail)
             if texts:
                 attrs["species_care"] = texts

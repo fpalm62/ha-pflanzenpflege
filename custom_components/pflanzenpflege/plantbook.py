@@ -26,6 +26,7 @@ TOKEN_URL = f"{API_BASE}/token/"
 CACHE_TTL = timedelta(days=30)
 STORE_VERSION = 1
 STORE_KEY = "pflanzenpflege.plantbook"
+CACHE_FORMAT = 2  # bump when the requested data categories change
 
 # Rough lux values used to compare the plant's light level with the species range.
 # These are starting assumptions, not measurements.
@@ -126,7 +127,7 @@ class PlantbookClient:
 
     async def async_detail(self, pid: str) -> dict[str, Any] | None:
         """Return the details of a species including care texts."""
-        data = await self._async_get(f"plant/detail/{pid}/", {"include": "care"})
+        data = await self._async_get(f"plant/detail/{pid}/", {"include": "care,poison"})
         return data if isinstance(data, dict) else None
 
 
@@ -152,7 +153,7 @@ class PlantbookCache:
 
     def _stale(self, pid: str) -> bool:
         entry = self._data.get(pid)
-        if not entry:
+        if not entry or entry.get("format") != CACHE_FORMAT:
             return True
         try:
             fetched = datetime.fromisoformat(entry["fetched"])
@@ -172,6 +173,7 @@ class PlantbookCache:
             else:
                 if detail:
                     self._data[pid] = {
+                        "format": CACHE_FORMAT,
                         "fetched": dt_util.utcnow().isoformat(),
                         "data": detail,
                     }
@@ -253,6 +255,21 @@ def species_hints(
         if value:
             hints[key] = value
     return {"species_hints": hints}
+
+
+_KNOWN_KEYS = {
+    "pid", "display_pid", "alias", "category", "scientific_synonyms", "origin",
+    "max_light_mmol", "min_light_mmol", "max_light_lux", "min_light_lux",
+    "max_temp", "min_temp", "min_temp_survival", "max_env_humid", "min_env_humid",
+    "max_soil_moist", "min_soil_moist", "max_soil_ec", "min_soil_ec",
+    "image_url", "image_source", "image_license", "common_names", "user_plant",
+    *CARE_KEYS,
+}
+
+
+def extra_fields(detail: dict[str, Any] | None) -> dict[str, Any]:
+    """Return fields of the detail that this integration does not use yet (e.g. poison)."""
+    return {k: v for k, v in (detail or {}).items() if k not in _KNOWN_KEYS and v not in (None, "")}
 
 
 def care_texts(detail: dict[str, Any] | None) -> dict[str, str]:
