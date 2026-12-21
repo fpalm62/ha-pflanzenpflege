@@ -58,7 +58,11 @@ class HistoryStore:
         self._data.setdefault(plant_id, []).append(event)
         await self._store.async_save(self._data)
 
-    async def async_remove_plant(self, plant_id: str) -> None:
-        """Drop the history of a removed plant."""
-        if self._data.pop(plant_id, None) is not None:
-            await self._store.async_save(self._data)
+    async def async_prune(self, valid_plant_ids: set[str]) -> None:
+        """Drop the history of plants that no longer exist."""
+        stale = [pid for pid in self._data if pid not in valid_plant_ids]
+        if not stale:
+            return
+        for pid in stale:
+            del self._data[pid]
+        await self._store.async_save(self._data)

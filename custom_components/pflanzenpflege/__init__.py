@@ -27,6 +27,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
     """Set up Pflanzenpflege from a config entry."""
     history = HistoryStore(hass)
     await history.async_load()
+    await history.async_prune(set(entry.subentries))
     entry.runtime_data = PlantCareData(history=history)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

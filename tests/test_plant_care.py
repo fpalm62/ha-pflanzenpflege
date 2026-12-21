@@ -83,3 +83,18 @@ async def test_remove_plant_removes_entities(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     ent_reg = er.async_get(hass)
     assert er.async_entries_for_config_entry(ent_reg, entry.entry_id) == []
+
+
+async def test_history_pruned_after_plant_removed(hass: HomeAssistant) -> None:
+    """History of a deleted plant is dropped on the next load."""
+    entry = await _setup(hass)
+    await _add_plant(hass, entry)
+    plant_id = next(iter(entry.subentries))
+    history = entry.runtime_data.history
+    await history.async_add(plant_id, "watered")
+    assert history.events(plant_id)
+
+    hass.config_entries.async_remove_subentry(entry, plant_id)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.history.events(plant_id) == []
