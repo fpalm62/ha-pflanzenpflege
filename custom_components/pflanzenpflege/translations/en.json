@@ -1,0 +1,122 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Plant Care is already set up."
+    }
+  },
+  "config_subentries": {
+    "plant": {
+      "initiate_flow": {
+        "user": "Add plant"
+      },
+      "entry_type": "Plant",
+      "step": {
+        "user": {
+          "title": "New plant",
+          "data": {
+            "name": "Name",
+            "species": "Species",
+            "area": "Area",
+            "pot_diameter_cm": "Pot diameter",
+            "pot_material": "Pot material",
+            "light": "Light",
+            "substrate": "Substrate",
+            "drainage": "Drainage hole",
+            "purchase_date": "Purchase date",
+            "origin": "Origin",
+            "toxicity": "Toxicity"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit plant",
+          "data": {
+            "name": "Name",
+            "species": "Species",
+            "area": "Area",
+            "pot_diameter_cm": "Pot diameter",
+            "pot_material": "Pot material",
+            "light": "Light",
+            "substrate": "Substrate",
+            "drainage": "Drainage hole",
+            "purchase_date": "Purchase date",
+            "origin": "Origin",
+            "toxicity": "Toxicity"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Plant updated."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_watering": {
+        "name": "Next watering"
+      },
+      "next_fertilizing": {
+        "name": "Next fertilizing"
+      }
+    }
+  },
+  "selector": {
+    "pot_material": {
+      "options": {
+        "clay": "Clay",
+        "plastic": "Plastic",
+        "ceramic": "Ceramic",
+        "other": "Other"
+      }
+    },
+    "light": {
+      "options": {
+        "bright": "Bright",
+        "medium": "Medium",
+        "low": "Low"
+      }
+    },
+    "substrate": {
+      "options": {
+        "soil": "Soil",
+        "coco": "Coco",
+        "hydro": "Hydro",
+        "mineral": "Mineral",
+        "other": "Other"
+      }
+    },
+    "toxicity": {
+      "options": {
+        "unknown": "Unknown",
+        "none": "Non-toxic",
+        "pets": "Toxic to pets",
+        "humans": "Toxic to humans",
+        "both": "Toxic to both"
+      }
+    },
+    "care_type": {
+      "options": {
+        "watered": "Watered",
+        "fertilized": "Fertilized",
+        "repotted": "Repotted",
+        "pest_treated": "Pest treated",
+        "checked": "Checked"
+      }
+    }
+  },
+  "services": {
+    "log_care": {
+      "name": "Log care",
+      "description": "Records a care action in the plant's history.",
+      "fields": {
+        "type": {
+          "name": "Action",
+          "description": "Type of care."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    }
+  }
+}

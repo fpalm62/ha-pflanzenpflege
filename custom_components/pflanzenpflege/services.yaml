@@ -1,0 +1,21 @@
+log_care:
+  target:
+    entity:
+      integration: pflanzenpflege
+      domain: sensor
+  fields:
+    type:
+      required: true
+      selector:
+        select:
+          translation_key: care_type
+          options:
+            - watered
+            - fertilized
+            - repotted
+            - pest_treated
+            - checked
+    note:
+      required: false
+      selector:
+        text:

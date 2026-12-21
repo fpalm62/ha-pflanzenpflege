@@ -1,0 +1,12 @@
+{
+  "domain": "pflanzenpflege",
+  "name": "Plant Care",
+  "codeowners": ["@fpalm62"],
+  "config_flow": true,
+  "documentation": "https://github.com/fpalm62/ha-plant-care",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/fpalm62/ha-plant-care/issues",
+  "requirements": [],
+  "version": "0.0.1"
+}

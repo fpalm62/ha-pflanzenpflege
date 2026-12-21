@@ -1,0 +1,122 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Plant Care ist bereits eingerichtet."
+    }
+  },
+  "config_subentries": {
+    "plant": {
+      "initiate_flow": {
+        "user": "Pflanze hinzufügen"
+      },
+      "entry_type": "Pflanze",
+      "step": {
+        "user": {
+          "title": "Neue Pflanze",
+          "data": {
+            "name": "Name",
+            "species": "Art",
+            "area": "Bereich",
+            "pot_diameter_cm": "Topfdurchmesser",
+            "pot_material": "Topfmaterial",
+            "light": "Licht",
+            "substrate": "Substrat",
+            "drainage": "Abflussloch",
+            "purchase_date": "Kaufdatum",
+            "origin": "Herkunft",
+            "toxicity": "Giftigkeit"
+          }
+        },
+        "reconfigure": {
+          "title": "Pflanze bearbeiten",
+          "data": {
+            "name": "Name",
+            "species": "Art",
+            "area": "Bereich",
+            "pot_diameter_cm": "Topfdurchmesser",
+            "pot_material": "Topfmaterial",
+            "light": "Licht",
+            "substrate": "Substrat",
+            "drainage": "Abflussloch",
+            "purchase_date": "Kaufdatum",
+            "origin": "Herkunft",
+            "toxicity": "Giftigkeit"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Pflanze aktualisiert."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_watering": {
+        "name": "Nächstes Gießen"
+      },
+      "next_fertilizing": {
+        "name": "Nächstes Düngen"
+      }
+    }
+  },
+  "selector": {
+    "pot_material": {
+      "options": {
+        "clay": "Ton",
+        "plastic": "Kunststoff",
+        "ceramic": "Keramik",
+        "other": "Anderes"
+      }
+    },
+    "light": {
+      "options": {
+        "bright": "Hell",
+        "medium": "Mittel",
+        "low": "Dunkel"
+      }
+    },
+    "substrate": {
+      "options": {
+        "soil": "Erde",
+        "coco": "Kokos",
+        "hydro": "Hydro",
+        "mineral": "Mineralisch",
+        "other": "Anderes"
+      }
+    },
+    "toxicity": {
+      "options": {
+        "unknown": "Unbekannt",
+        "none": "Ungiftig",
+        "pets": "Giftig für Haustiere",
+        "humans": "Giftig für Menschen",
+        "both": "Giftig für beide"
+      }
+    },
+    "care_type": {
+      "options": {
+        "watered": "Gegossen",
+        "fertilized": "Gedüngt",
+        "repotted": "Umgetopft",
+        "pest_treated": "Schädlinge behandelt",
+        "checked": "Kontrolliert"
+      }
+    }
+  },
+  "services": {
+    "log_care": {
+      "name": "Pflege eintragen",
+      "description": "Trägt eine Pflegeaktion in die Historie der Pflanze ein.",
+      "fields": {
+        "type": {
+          "name": "Aktion",
+          "description": "Art der Pflege."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optionale Notiz."
+        }
+      }
+    }
+  }
+}
