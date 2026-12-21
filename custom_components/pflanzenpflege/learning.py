@@ -1,0 +1,82 @@
+"""Learning: per-plant interval factor adjusted by feedback ("too early" / "too late")."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN
+
+STORAGE_VERSION = 1
+STEP = 1.10  # 10 percent per feedback
+MIN_FACTOR = 0.5
+MAX_FACTOR = 2.0
+
+TOO_EARLY = "too_early"  # watered too early: the interval was too short, make it longer
+TOO_LATE = "too_late"  # plant was already dry: the interval was too long, make it shorter
+DIRECTIONS = (TOO_EARLY, TOO_LATE)
+
+
+def adjust(factor: float, direction: str) -> float:
+    """Return the factor after one feedback."""
+    if direction == TOO_EARLY:
+        return min(MAX_FACTOR, factor * STEP)
+    if direction == TOO_LATE:
+        return max(MIN_FACTOR, factor / STEP)
+    raise ValueError(direction)
+
+
+class LearningStore:
+    """Learned interval factors, stored in .storage."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, dict[str, Any]]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.learning"
+        )
+        self._data: dict[str, dict[str, Any]] = {}
+
+    async def async_load(self) -> None:
+        """Load from disk."""
+        self._data = await self._store.async_load() or {}
+
+    def factor(self, plant_id: str) -> float:
+        """Learned factor of a plant (1.0 if nothing learned yet)."""
+        return float(self._data.get(plant_id, {}).get("factor", 1.0))
+
+    def count(self, plant_id: str) -> int:
+        """Number of feedbacks given."""
+        return int(self._data.get(plant_id, {}).get("count", 0))
+
+    async def async_feedback(
+        self, plant_id: str, direction: str, watering: str | None
+    ) -> float | None:
+        """Apply one feedback for a watering event.
+
+        Only one feedback counts per watering. A different direction for the same
+        watering replaces the earlier one, the same direction again is ignored.
+        Returns the new factor, or None if nothing changed.
+        """
+        entry = self._data.setdefault(plant_id, {"factor": 1.0, "count": 0})
+        last = entry.get("last")
+        factor = float(entry["factor"])
+        if last and watering and last.get("watering") == watering:
+            if last["direction"] == direction:
+                return None
+            factor = float(last["before"])
+            entry["count"] = max(0, int(entry["count"]) - 1)
+        before = factor
+        entry["factor"] = round(adjust(factor, direction), 4)
+        entry["count"] = int(entry["count"]) + 1
+        entry["last"] = {"direction": direction, "before": before, "watering": watering}
+        await self._store.async_save(self._data)
+        return float(entry["factor"])
+
+    async def async_prune(self, valid_plant_ids: set[str]) -> None:
+        """Drop data of plants that no longer exist."""
+        stale = [pid for pid in self._data if pid not in valid_plant_ids]
+        if stale:
+            for pid in stale:
+                del self._data[pid]
+            await self._store.async_save(self._data)

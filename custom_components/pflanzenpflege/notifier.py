@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
+    CONF_NOTIFY_FEEDBACK,
     CONF_NOTIFY_SERVICES,
     CONF_NOTIFY_TIME,
     DEFAULT_NOTIFY_TIME,
@@ -21,6 +22,7 @@ from .const import (
     EVENT_WATERED,
     SNOOZE_HOURS,
 )
+from .learning import TOO_EARLY, TOO_LATE
 from .manager import KIND_FERTILIZING, KIND_WATERING, PlantCareManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +32,8 @@ PREFIX = "PFLANZENPFLEGE"
 ACT_WATER = "WATER"
 ACT_FERTILIZE = "FERTILIZE"
 ACT_SNOOZE = "SNOOZE"
+ACT_EARLY = "EARLY"
+ACT_LATE = "LATE"
 
 TEXT = {
     "de": {
@@ -39,6 +43,10 @@ TEXT = {
         "water": "Alle gegossen",
         "fertilize": "Alle gedüngt",
         "snooze": "Später",
+        "fb_title": "Hat der Termin gepasst? {room}",
+        "fb_message": "Keine Antwort heißt: passt.",
+        "early": "Zu früh",
+        "late": "Zu spät",
     },
     "en": {
         KIND_WATERING: "water",
@@ -47,6 +55,10 @@ TEXT = {
         "water": "All watered",
         "fertilize": "All fertilized",
         "snooze": "Later",
+        "fb_title": "Was the timing right? {room}",
+        "fb_message": "No answer means: fine.",
+        "early": "Too early",
+        "late": "Too late",
     },
 }
 
@@ -63,6 +75,7 @@ class Notifier:
         self.entry = entry
         self.manager = manager
         self._snoozes: dict[str, Any] = {}
+        self._watered: dict[str, list[str]] = {}
 
     def services(self) -> list[str]:
         """Selected notify services (names without the domain)."""
@@ -149,6 +162,22 @@ class Notifier:
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Notification via notify.%s failed: %s", service, err)
 
+    async def _ask_feedback(self, room_key: str, room: str) -> None:
+        text = self._text()
+        await self._notify(
+            {
+                "title": text["fb_title"].format(room=room),
+                "message": text["fb_message"],
+                "data": {
+                    "tag": f"{_tag(room_key)}_fb",
+                    "actions": [
+                        {"action": f"{PREFIX}|{ACT_EARLY}|{room_key}", "title": text["early"]},
+                        {"action": f"{PREFIX}|{ACT_LATE}|{room_key}", "title": text["late"]},
+                    ],
+                },
+            }
+        )
+
     async def _clear(self, room_key: str) -> None:
         await self._notify({"message": "clear_notification", "data": {"tag": _tag(room_key)}})
 
@@ -162,19 +191,34 @@ class Notifier:
             self._snooze(room_key)
             await self._clear(room_key)
             return
+        if action in (ACT_EARLY, ACT_LATE):
+            direction = TOO_EARLY if action == ACT_EARLY else TOO_LATE
+            for plant_id in self._watered.pop(room_key, []):
+                await self.manager.async_feedback(plant_id, direction)
+            await self._notify(
+                {"message": "clear_notification", "data": {"tag": f"{_tag(room_key)}_fb"}}
+            )
+            return
         kind, event_type = {
             ACT_WATER: (KIND_WATERING, EVENT_WATERED),
             ACT_FERTILIZE: (KIND_FERTILIZING, EVENT_FERTILIZED),
         }.get(action, (None, None))
         if kind is None:
             return
+        if action in (ACT_EARLY, ACT_LATE):
+            return
         rooms = self.manager.due_by_room()
+        watered: list[str] = []
         if room_key in rooms:
             for plant, due_kind in rooms[room_key][1]:
                 if due_kind == kind:
                     await self.manager.history.async_add(plant.plant_id, event_type, note="push")
+                    watered.append(plant.plant_id)
             self.manager.notify()
         await self._clear(room_key)
+        if kind == KIND_WATERING and watered and self.entry.options.get(CONF_NOTIFY_FEEDBACK, True):
+            self._watered[room_key] = watered
+            await self._ask_feedback(room_key, rooms[room_key][0])
 
     def _snooze(self, room_key: str) -> None:
         if (cancel := self._snoozes.pop(room_key, None)) is not None:

@@ -77,3 +77,7 @@ DEFAULT_SUGGEST_TERMS = (
     "calathea, zamioculcas, aloe, chlorophytum, spathiphyllum, orchid, cactus, "
     "begonia, pilea, yucca, hoya, anthurium, schefflera"
 )
+
+CONF_NOTIFY_FEEDBACK = "notify_feedback"
+EVENT_FEEDBACK_EARLY = "feedback_too_early"
+EVENT_FEEDBACK_LATE = "feedback_too_late"

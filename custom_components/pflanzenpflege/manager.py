@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -24,6 +24,8 @@ from .const import (
     CONF_DEFAULT_WEATHER,
     CONF_SUGGEST_TERMS,
     DEFAULT_SUGGEST_TERMS,
+    EVENT_FEEDBACK_EARLY,
+    EVENT_FEEDBACK_LATE,
     EVENT_FERTILIZED,
     EVENT_RAIN,
     EVENT_WATERED,
@@ -34,6 +36,7 @@ from .const import (
     SUBENTRY_PLANT,
 )
 from .history import HistoryStore
+from .learning import TOO_EARLY, LearningStore
 from .model import Plant
 from .plantbook import PlantbookCache, care_texts, extra_fields, species_hints
 from .rain import RainTracker
@@ -64,6 +67,7 @@ class PlantCareManager:
         rain: RainTracker,
         weather: WeatherWatcher,
         plantbook: PlantbookCache,
+        learning: LearningStore,
     ) -> None:
         self.hass = hass
         self.entry = entry
@@ -72,6 +76,7 @@ class PlantCareManager:
         self.rain = rain
         self.weather = weather
         self.plantbook = plantbook
+        self.learning = learning
 
     # --- lookup -----------------------------------------------------------
     def plants(self) -> list[Plant]:
@@ -165,6 +170,9 @@ class PlantCareManager:
         temp_key, hum_key, source = self.sources(plant)
         reading = self.climate.reading(temp_key, hum_key)
         original_due, result = next_watering(plant, last, reading, now)
+        learned = self.learning.factor(plant.plant_id)
+        if learned != 1.0:
+            original_due = last + timedelta(days=result.interval_days * learned)
 
         rain_expected = False
         if not self._rain_protected(plant):
@@ -187,7 +195,9 @@ class PlantCareManager:
 
         attrs.update(
             overdue=due < now,
-            interval_days=result.interval_days,
+            interval_days=round(result.interval_days * learned, 2),
+            learned_factor=round(learned, 3),
+            feedback_count=self.learning.count(plant.plant_id),
             base_days=result.base_days,
             factors=result.factors,
             climate_source=source,
@@ -241,6 +251,19 @@ class PlantCareManager:
         """Record a care action and refresh the entities."""
         await self.history.async_add(plant_id, event_type, note=note)
         self.notify()
+
+    async def async_feedback(self, plant_id: str, direction: str) -> float | None:
+        """Learn from "too early" / "too late" feedback on the last watering."""
+        plant = next((p for p in self.plants() if p.plant_id == plant_id), None)
+        if plant is None:
+            return None
+        watering = self._last(plant, KIND_WATERING).isoformat()
+        factor = await self.learning.async_feedback(plant_id, direction, watering)
+        if factor is not None:
+            event = EVENT_FEEDBACK_EARLY if direction == TOO_EARLY else EVENT_FEEDBACK_LATE
+            await self.history.async_add(plant_id, event, note=f"factor {factor:.2f}")
+            self.notify()
+        return factor
 
     async def async_apply_rain(self) -> None:
         """Count enough rain as watering for unprotected outdoor plants."""

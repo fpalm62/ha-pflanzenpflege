@@ -4,6 +4,14 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.10.0] - 2026-12-21
+
+### Hinzugefügt
+- Lernender Faktor pro Pflanze: Rückmeldungen "zu früh" und "zu spät" ändern das Gießintervall um je 10 Prozent (Faktor 0,5 bis 2,0)
+- Buttons "Zu früh" und "Zu spät" pro Pflanze
+- Rückfrage per Push nach "Alle gegossen", abschaltbar in den Optionen
+- Attribute `learned_factor` und `feedback_count` am Gieß-Sensor
+
 ## [0.9.0] - 2026-12-21
 
 ### Hinzugefügt

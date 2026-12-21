@@ -55,7 +55,7 @@ async def test_action_logs_watering_and_clears(hass: HomeAssistant) -> None:
     hass.bus.async_fire("mobile_app_notification_action", {"action": "PFLANZENPFLEGE|WATER|room_a"})
     await hass.async_block_till_done()
     assert all(k != "watering" for _, k in manager.due_by_room().get("room_a", ("", []))[1])
-    assert calls[-1].data["message"] == "clear_notification"
+    assert any(c.data["message"] == "clear_notification" for c in calls)
 
 
 async def test_buttons_created_and_log(hass: HomeAssistant) -> None:
@@ -65,7 +65,7 @@ async def test_buttons_created_and_log(hass: HomeAssistant) -> None:
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         if e.domain == "button"
     ]
-    assert len(buttons) == 2
+    assert len(buttons) == 4
     water = next(e for e in buttons if e.unique_id.endswith("watered"))
     await hass.services.async_call(
         "button", "press", {"entity_id": water.entity_id}, blocking=True
@@ -146,3 +146,52 @@ async def test_unused_photos_are_pruned(hass: HomeAssistant, tmp_path) -> None:
     (folder / "orphan.jpg").write_bytes(b"x")
     await _setup_overdue(hass)
     assert not (folder / "orphan.jpg").exists()
+
+
+async def test_feedback_learning_via_push_and_buttons(hass: HomeAssistant) -> None:
+    """Watering via push asks for feedback; answers change the learned factor."""
+    entry, calls = await _setup_overdue(hass)
+    data = entry.runtime_data
+    plant = data.manager.plants()[0]
+    base = data.manager.status(plant, "watering").due
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "PFLANZENPFLEGE|WATER|room_a"})
+    await hass.async_block_till_done()
+    asks = [c for c in calls if "Too early" in str(c.data.get("data", {}).get("actions", ""))]
+    assert asks, "feedback question was not sent"
+
+    interval_before = data.manager.status(plant, "watering").attributes["interval_days"]
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "PFLANZENPFLEGE|EARLY|room_a"})
+    await hass.async_block_till_done()
+    attrs = data.manager.status(plant, "watering").attributes
+    assert attrs["learned_factor"] == 1.1 and attrs["feedback_count"] == 1
+    assert attrs["interval_days"] > interval_before
+    assert base is not None
+
+
+async def test_feedback_buttons_replace_and_limits(hass: HomeAssistant) -> None:
+    entry, _ = await _setup_overdue(hass)
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    await manager.async_log(plant.plant_id, "watered")
+    assert await manager.async_feedback(plant.plant_id, "too_late") == 0.9091
+    # same direction for the same watering is ignored
+    assert await manager.async_feedback(plant.plant_id, "too_late") is None
+    # the other direction replaces the first answer instead of stacking
+    assert await manager.async_feedback(plant.plant_id, "too_early") == 1.1
+    assert manager.learning.count(plant.plant_id) == 1
+    # a new watering allows a new feedback
+    await manager.async_log(plant.plant_id, "watered")
+    assert await manager.async_feedback(plant.plant_id, "too_early") == 1.21
+
+
+def test_adjust_is_clamped():
+    from custom_components.pflanzenpflege.learning import MAX_FACTOR, MIN_FACTOR, adjust
+
+    f = 1.0
+    for _ in range(50):
+        f = adjust(f, "too_early")
+    assert f == MAX_FACTOR
+    for _ in range(100):
+        f = adjust(f, "too_late")
+    assert f == MIN_FACTOR

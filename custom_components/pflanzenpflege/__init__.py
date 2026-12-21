@@ -15,6 +15,7 @@ from . import card, images
 from .climate import ClimateTracker
 from .history import HistoryStore
 from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET, DOMAIN
+from .learning import LearningStore
 from .manager import PlantCareManager
 from .notifier import Notifier
 from .plantbook import PlantbookCache, PlantbookClient
@@ -34,6 +35,7 @@ class PlantCareData:
     manager: PlantCareManager
     plantbook: PlantbookCache
     notifier: Notifier
+    learning: LearningStore
 
 
 type PlantCareConfigEntry = ConfigEntry[PlantCareData]
@@ -66,9 +68,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
     client_secret = entry.options.get(CONF_PLANTBOOK_SECRET)
     if client_id and client_secret:
         plantbook.client = PlantbookClient(hass, client_id, client_secret, budget=plantbook)
+    learning = LearningStore(hass)
+    await learning.async_load()
     manager = PlantCareManager(
-        hass, entry, history, climate, rain, WeatherWatcher(hass), plantbook
+        hass, entry, history, climate, rain, WeatherWatcher(hass), plantbook, learning
     )
+    await learning.async_prune({p.plant_id for p in manager.plants()})
     await plantbook.async_prune(manager.plantbook_pids())
     await images.async_prune(hass, {p.image_id for p in manager.plants() if p.image_id})
     notifier = Notifier(hass, entry, manager)
@@ -79,6 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
         manager=manager,
         plantbook=plantbook,
         notifier=notifier,
+        learning=learning,
     )
     notifier.async_start()
 

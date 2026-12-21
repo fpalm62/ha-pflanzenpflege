@@ -42,6 +42,7 @@ from .const import (
     CONF_IMAGE_ID,
     CONF_IMAGE_REMOVE,
     CONF_IMAGE_UPLOAD,
+    CONF_NOTIFY_FEEDBACK,
     CONF_NOTIFY_SERVICES,
     CONF_SUGGEST_TERMS,
     DEFAULT_SUGGEST_TERMS,
@@ -232,6 +233,13 @@ class PlantCareOptionsFlow(OptionsFlow):
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                ),
+                (
+                    vol.Optional(
+                        CONF_NOTIFY_FEEDBACK,
+                        default=current.get(CONF_NOTIFY_FEEDBACK, True),
+                    ),
+                    selector.BooleanSelector(),
                 ),
                 (
                     vol.Optional(

@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PlantCareConfigEntry
 from .const import DOMAIN, EVENT_FERTILIZED, EVENT_WATERED
+from .learning import TOO_EARLY, TOO_LATE
 from .manager import PlantCareManager
 from .model import Plant
 
@@ -27,6 +28,8 @@ async def async_setup_entry(
             [
                 PlantCareButton(manager, plant, "watered", EVENT_WATERED),
                 PlantCareButton(manager, plant, "fertilized", EVENT_FERTILIZED),
+                PlantCareButton(manager, plant, "too_early", feedback=TOO_EARLY),
+                PlantCareButton(manager, plant, "too_late", feedback=TOO_LATE),
             ],
             config_subentry_id=plant.plant_id,
         )
@@ -37,14 +40,25 @@ class PlantCareButton(ButtonEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, manager: PlantCareManager, plant: Plant, key: str, event: str) -> None:
+    def __init__(
+        self,
+        manager: PlantCareManager,
+        plant: Plant,
+        key: str,
+        event: str | None = None,
+        feedback: str | None = None,
+    ) -> None:
         self._manager = manager
         self._plant = plant
         self._event = event
+        self._feedback = feedback
         self._attr_translation_key = key
         self._attr_unique_id = f"{plant.plant_id}_button_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, plant.plant_id)})
 
     async def async_press(self) -> None:
-        """Log the action."""
-        await self._manager.async_log(self._plant.plant_id, self._event, note="button")
+        """Log the action or give feedback on the last watering."""
+        if self._feedback:
+            await self._manager.async_feedback(self._plant.plant_id, self._feedback)
+        elif self._event:
+            await self._manager.async_log(self._plant.plant_id, self._event, note="button")

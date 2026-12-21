@@ -13,7 +13,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.9.0). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.10.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
@@ -35,6 +35,15 @@ Aktuell vorhanden:
 - Luftfeuchte: Referenz 50 % (Faktor 0,85 bis 1,15)
 - Temperatur und Feuchte kommen aus dem Bereich der Pflanze oder aus eigenen Sensoren und werden über etwa sieben Tage geglättet. Ohne Sensor gilt der Faktor 1,0, die Entität zeigt dann `no_climate_data`.
 - Düngen: alle 28 Tage (Licht wirkt mit), nur von März bis September
+
+### Lernen aus Rückmeldungen
+
+Das berechnete Gießintervall lässt sich pro Pflanze anpassen. Dafür gibt es zwei Wege:
+
+- **Buttons:** Pro Pflanze die Entitäten "Zu früh" (Intervall war zu kurz, die Erde war noch feucht) und "Zu spät" (die Pflanze war schon trocken).
+- **Push:** Nach "Alle gegossen" fragt eine zweite Nachricht, ob der Termin gepasst hat. Keine Antwort heißt "passt". Die Frage lässt sich in den Optionen abschalten. Eine Antwort gilt für alle Pflanzen, die mit diesem Druck gegossen wurden.
+
+Jede Rückmeldung ändert den Lernfaktor der Pflanze um 10 Prozent (Bereich 0,5 bis 2,0), "zu früh" verlängert das Intervall, "zu spät" verkürzt es. Pro Gießen zählt nur eine Antwort. Eine andere Antwort für dasselbe Gießen ersetzt die erste, dieselbe Antwort noch einmal wird ignoriert. Der Faktor steht im Attribut `learned_factor`, die Zahl der Antworten in `feedback_count`. Die Zahlen sind Startannahmen.
 
 ### Pflanzen draußen
 
