@@ -65,7 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
     client_id = entry.options.get(CONF_PLANTBOOK_ID)
     client_secret = entry.options.get(CONF_PLANTBOOK_SECRET)
     if client_id and client_secret:
-        plantbook.client = PlantbookClient(hass, client_id, client_secret)
+        plantbook.client = PlantbookClient(hass, client_id, client_secret, budget=plantbook)
     manager = PlantCareManager(
         hass, entry, history, climate, rain, WeatherWatcher(hass), plantbook
     )

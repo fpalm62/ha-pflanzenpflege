@@ -106,6 +106,7 @@ async def _setup_entry(hass: HomeAssistant, options=None):
 async def test_options_credentials(hass: HomeAssistant, aioclient_mock):
     entry = await _setup_entry(hass)
     aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(f"{API_BASE}/plant/search", json={"results": []})
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     bad = await hass.config_entries.options.async_configure(
@@ -214,3 +215,51 @@ async def test_card_not_configured(hass: HomeAssistant, hass_ws_client):
     await ws.send_json({"id": 1, "type": "pflanzenpflege/search", "query": "example"})
     res = await ws.receive_json()
     assert not res["success"] and res["error"]["code"] == "not_configured"
+
+
+async def test_suggestion_sync_and_dropdown(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(
+        f"{API_BASE}/plant/search",
+        json={"results": [{"pid": "example plant", "display_pid": "Example plant"}]},
+    )
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    entry = await _setup_entry(
+        hass,
+        {
+            "plantbook_client_id": "id",
+            "plantbook_client_secret": "secret",
+            "suggestion_terms": "example, ab",
+        },
+    )
+    cache = entry.runtime_data.plantbook
+    assert cache.suggestions() == [("example plant", "Example plant")]
+    # the term "ab" is too short and skipped, "example" is queried once per day
+    searches = [c for c in aioclient_mock.mock_calls if c[1].path.endswith("plant/search")]
+    assert len(searches) == 1
+    await cache.async_sync_suggestions(["example"])
+    assert len([c for c in aioclient_mock.mock_calls if c[1].path.endswith("plant/search")]) == 1
+
+    # choosing a suggestion in the dropdown skips the result list
+    flow = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "plant"), context={"source": "user"}
+    )
+    assert flow["step_id"] == "user"
+    flow = await hass.config_entries.subentries.async_configure(
+        flow["flow_id"], {"query": "example plant"}
+    )
+    assert flow["step_id"] == "details"
+
+
+async def test_request_budget_stops_requests(hass: HomeAssistant, aioclient_mock):
+    from custom_components.pflanzenpflege.plantbook import HARD_STOP, PlantbookConnectionError
+
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(f"{API_BASE}/plant/search", json={"results": []})
+    cache = PlantbookCache(hass)
+    await cache.async_load()
+    cache.client = PlantbookClient(hass, "id", "secret", budget=cache)
+    for _ in range(HARD_STOP):
+        assert cache.take()
+    with pytest.raises(PlantbookConnectionError):
+        await cache.client.async_search("example")

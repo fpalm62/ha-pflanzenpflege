@@ -22,6 +22,8 @@ from .climate import ClimateTracker, resolve_sources
 from .const import (
     CONF_DEFAULT_PRECIP,
     CONF_DEFAULT_WEATHER,
+    CONF_SUGGEST_TERMS,
+    DEFAULT_SUGGEST_TERMS,
     EVENT_FERTILIZED,
     EVENT_RAIN,
     EVENT_WATERED,
@@ -260,5 +262,8 @@ class PlantCareManager:
         await self.weather.async_refresh(self.tracked_weather_entities())
         for pid in self.plantbook_pids():
             await self.plantbook.async_ensure(pid)
+        raw = self.entry.options.get(CONF_SUGGEST_TERMS)
+        terms = [t.strip() for t in (DEFAULT_SUGGEST_TERMS if raw is None else raw).split(",")]
+        await self.plantbook.async_sync_suggestions([t for t in terms if len(t) >= 3])
         await self.async_apply_rain()
         self.notify()

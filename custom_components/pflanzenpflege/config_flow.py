@@ -39,6 +39,8 @@ from .const import (
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
     CONF_NOTIFY_SERVICES,
+    CONF_SUGGEST_TERMS,
+    DEFAULT_SUGGEST_TERMS,
     CONF_NOTIFY_TIME,
     CONF_PLANTBOOK_ID,
     CONF_PLANTBOOK_PID,
@@ -227,6 +229,15 @@ class PlantCareOptionsFlow(OptionsFlow):
                     ),
                     selector.TimeSelector(),
                 ),
+                (
+                    vol.Optional(
+                        CONF_SUGGEST_TERMS,
+                        description={
+                            "suggested_value": current.get(CONF_SUGGEST_TERMS, DEFAULT_SUGGEST_TERMS)
+                        },
+                    ),
+                    selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+                ),
                 opt(CONF_PLANTBOOK_ID, selector.TextSelector()),
                 opt(
                     CONF_PLANTBOOK_SECRET,
@@ -256,23 +267,31 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         cache = getattr(data, "plantbook", None)
         return cache if cache is not None and cache.client is not None else None
 
+    async def _choose(self, cache, pid: str, name: str) -> None:
+        """Remember a species and prefill the form from it."""
+        self._pid = pid
+        self._defaults[CONF_SPECIES] = name
+        suggestion = suggest_water_need(await cache.async_ensure(pid))
+        if suggestion:
+            self._defaults[CONF_WATER_NEED] = suggestion
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Optionally search the species in OpenPlantbook first."""
+        """Optionally pick or search the species in OpenPlantbook first."""
         cache = self._plantbook()
         if cache is None:
             return await self.async_step_details()
         pending = cache.pop_pending()
         if pending is not None:
-            self._pid = pending[0]
-            self._defaults[CONF_SPECIES] = pending[1]
-            suggestion = suggest_water_need(await cache.async_ensure(pending[0]))
-            if suggestion:
-                self._defaults[CONF_WATER_NEED] = suggestion
+            await self._choose(cache, pending[0], pending[1])
             return await self.async_step_details()
+        known = dict(cache.suggestions())
         errors: dict[str, str] = {}
         if user_input is not None:
             query = (user_input.get("query") or "").strip()
             if not query:
+                return await self.async_step_details()
+            if query in known:
+                await self._choose(cache, query, known[query])
                 return await self.async_step_details()
             try:
                 found = await cache.client.async_search(query)
@@ -288,9 +307,18 @@ class PlantSubentryFlow(ConfigSubentryFlow):
                         if r.get("pid")
                     }
                     return await self.async_step_pick()
+        field: selector.Selector = selector.TextSelector()
+        if known:
+            field = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[{"value": pid, "label": label} for pid, label in known.items()],
+                    custom_value=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Optional("query"): selector.TextSelector()}),
+            data_schema=vol.Schema({vol.Optional("query"): field}),
             errors=errors,
         )
 
@@ -299,13 +327,9 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             pid = user_input["pid"]
             if pid != "none":
-                self._pid = pid
                 cache = self._plantbook()
-                detail = await cache.async_ensure(pid) if cache else None
-                self._defaults[CONF_SPECIES] = self._results.get(pid, pid)
-                suggestion = suggest_water_need(detail)
-                if suggestion:
-                    self._defaults[CONF_WATER_NEED] = suggestion
+                if cache is not None:
+                    await self._choose(cache, pid, self._results.get(pid, pid))
             return await self.async_step_details()
         options = [{"value": pid, "label": label} for pid, label in self._results.items()]
         options.append({"value": "none", "label": "-"})

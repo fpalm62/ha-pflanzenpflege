@@ -189,7 +189,8 @@
           "plantbook_client_id": "OpenPlantbook client ID (optional)",
           "plantbook_client_secret": "OpenPlantbook client secret (optional)",
           "notify_services": "Notify services for reminders",
-          "notify_time": "Time of the daily reminder"
+          "notify_time": "Time of the daily reminder",
+          "suggestion_terms": "Search terms for the daily suggestion list (comma separated, at most 100 requests per day)"
         },
         "data_description": {
           "plantbook_client_id": "You create the credentials yourself at open.plantbook.io. They are stored only in Home Assistant. Check OpenPlantbook's terms of use first."

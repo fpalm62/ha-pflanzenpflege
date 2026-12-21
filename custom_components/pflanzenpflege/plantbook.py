@@ -26,6 +26,12 @@ TOKEN_URL = f"{API_BASE}/token/"
 CACHE_TTL = timedelta(days=30)
 STORE_VERSION = 1
 STORE_KEY = "pflanzenpflege.plantbook"
+SUGGEST_STORE_KEY = "pflanzenpflege.plantbook_suggestions"
+# Daily request limit of the free API as stated by the user (not verified here).
+DAILY_LIMIT = 200
+HARD_STOP = 180  # never send more requests than this per day
+SYNC_BUDGET = 100  # at most this many requests per day for the suggestion list
+SUGGEST_PAGE = 40
 CACHE_FORMAT = 2  # bump when the requested data categories change
 
 # Rough lux values used to compare the plant's light level with the species range.
@@ -53,8 +59,15 @@ class PlantbookConnectionError(PlantbookError):
 class PlantbookClient:
     """Minimal OpenPlantbook client (OAuth2 client credentials)."""
 
-    def __init__(self, hass: HomeAssistant, client_id: str, client_secret: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        client_id: str,
+        client_secret: str,
+        budget: Any = None,
+    ) -> None:
         self._hass = hass
+        self._budget = budget
         self._client_id = client_id
         self._client_secret = client_secret
         self._token: str | None = None
@@ -90,6 +103,8 @@ class PlantbookClient:
         return token
 
     async def _async_get(self, path: str, params: dict[str, Any]) -> Any:
+        if self._budget is not None and not self._budget.take():
+            raise PlantbookConnectionError("daily request limit reached")
         token = await self._async_token()
         session = async_get_clientsession(self._hass)
         try:
@@ -138,12 +153,76 @@ class PlantbookCache:
         self._hass = hass
         self._store: Store = Store(hass, STORE_VERSION, STORE_KEY)
         self._data: dict[str, dict[str, Any]] = {}
+        self._suggest_store: Store = Store(hass, STORE_VERSION, SUGGEST_STORE_KEY)
+        self._suggest: dict[str, Any] = {"items": {}, "day": None, "requests": 0, "synced": None}
         self.client: PlantbookClient | None = None
         self._pending: tuple[str, str, datetime] | None = None
 
     async def async_load(self) -> None:
         """Load the cache."""
         self._data = await self._store.async_load() or {}
+        loaded = await self._suggest_store.async_load()
+        if isinstance(loaded, dict):
+            self._suggest.update(loaded)
+
+    # --- request budget and suggestions -----------------------------------
+    def _roll_day(self) -> None:
+        today = dt_util.now().date().isoformat()
+        if self._suggest.get("day") != today:
+            self._suggest["day"] = today
+            self._suggest["requests"] = 0
+
+    @property
+    def requests_today(self) -> int:
+        """Requests counted today."""
+        self._roll_day()
+        return int(self._suggest["requests"])
+
+    def take(self) -> bool:
+        """Count one request; False when the daily stop is reached."""
+        self._roll_day()
+        if self._suggest["requests"] >= HARD_STOP:
+            return False
+        self._suggest["requests"] += 1
+        return True
+
+    def suggestions(self) -> list[tuple[str, str]]:
+        """Local list of species suggestions as (pid, label), sorted by label."""
+        items = dict(self._suggest.get("items") or {})
+        for pid, entry in self._data.items():  # species of own plants
+            data = entry.get("data") or {}
+            items.setdefault(pid, {"name": data.get("display_pid") or pid})
+        return sorted(((pid, v["name"]) for pid, v in items.items()), key=lambda r: r[1].casefold())
+
+    async def async_sync_suggestions(self, terms: list[str], force: bool = False) -> int:
+        """Refresh the suggestion list once per day; returns requests used."""
+        if self.client is None:
+            return 0
+        today = dt_util.now().date().isoformat()
+        if not force and self._suggest.get("synced") == today:
+            return 0
+        self._roll_day()
+        used = 0
+        items = dict(self._suggest.get("items") or {})
+        for term in terms:
+            if self._suggest["requests"] >= SYNC_BUDGET:
+                break
+            try:
+                used += 1
+                found = await self.client.async_search(term, limit=SUGGEST_PAGE)
+            except PlantbookError as err:
+                _LOGGER.warning("OpenPlantbook suggestion sync stopped: %s", err)
+                break
+            for r in found:
+                if r.get("pid"):
+                    items[r["pid"]] = {
+                        "name": r.get("display_pid") or r.get("alias") or r["pid"]
+                    }
+        else:
+            self._suggest["synced"] = today
+        self._suggest["items"] = items
+        await self._suggest_store.async_save(self._suggest)
+        return used
 
     def set_pending(self, pid: str, name: str) -> None:
         """Remember a species chosen in the search card."""

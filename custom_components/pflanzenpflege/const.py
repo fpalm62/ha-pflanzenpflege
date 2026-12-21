@@ -67,3 +67,10 @@ CONF_NOTIFY_TIME = "notify_time"
 DEFAULT_NOTIFY_TIME = "08:00:00"
 SNOOZE_HOURS = 3
 NO_ROOM_KEY = "none"
+
+CONF_SUGGEST_TERMS = "suggestion_terms"
+DEFAULT_SUGGEST_TERMS = (
+    "monstera, ficus, pothos, epipremnum, philodendron, sansevieria, dracaena, "
+    "calathea, zamioculcas, aloe, chlorophytum, spathiphyllum, orchid, cactus, "
+    "begonia, pilea, yucca, hoya, anthurium, schefflera"
+)
