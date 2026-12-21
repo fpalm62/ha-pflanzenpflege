@@ -19,6 +19,9 @@ CONF_CREATED_AT = "created_at"
 CONF_WATER_NEED = "water_need"
 CONF_TEMP_ENTITY = "temperature_entity"
 CONF_HUMIDITY_ENTITY = "humidity_entity"
+CONF_PLANTBOOK_PID = "plantbook_pid"
+CONF_PLANTBOOK_ID = "plantbook_client_id"
+CONF_PLANTBOOK_SECRET = "plantbook_client_secret"
 
 WATER_NEEDS = ["dry", "moderate", "wet"]
 POT_MATERIALS = ["clay", "plastic", "ceramic", "other"]

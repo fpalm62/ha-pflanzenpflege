@@ -12,26 +12,9 @@
       "entry_type": "Plant",
       "step": {
         "user": {
-          "title": "New plant",
+          "title": "Search species",
           "data": {
-            "name": "Name",
-            "species": "Species",
-            "area": "Area",
-            "pot_diameter_cm": "Pot diameter",
-            "pot_material": "Pot material",
-            "light": "Light",
-            "substrate": "Substrate",
-            "drainage": "Drainage hole",
-            "purchase_date": "Purchase date",
-            "origin": "Origin",
-            "toxicity": "Toxicity",
-            "water_need": "Water need",
-            "temperature_entity": "Temperature sensor (optional, else area)",
-            "humidity_entity": "Humidity sensor (optional, else area)",
-            "placement": "Placement",
-            "rain_protected": "Rain protected (covered)",
-            "weather_entity": "Weather (optional, outdoor only)",
-            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
+            "query": "Species name (at least 3 characters, leave empty to skip)"
           }
         },
         "reconfigure": {
@@ -56,10 +39,43 @@
             "weather_entity": "Weather (optional, outdoor only)",
             "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
           }
+        },
+        "details": {
+          "title": "New plant",
+          "data": {
+            "name": "Name",
+            "species": "Species",
+            "area": "Area",
+            "pot_diameter_cm": "Pot diameter",
+            "pot_material": "Pot material",
+            "light": "Light",
+            "substrate": "Substrate",
+            "drainage": "Drainage hole",
+            "purchase_date": "Purchase date",
+            "origin": "Origin",
+            "toxicity": "Toxicity",
+            "water_need": "Water need",
+            "temperature_entity": "Temperature sensor (optional, else area)",
+            "humidity_entity": "Humidity sensor (optional, else area)",
+            "placement": "Placement",
+            "rain_protected": "Rain protected (covered)",
+            "weather_entity": "Weather (optional, outdoor only)",
+            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
+          }
+        },
+        "pick": {
+          "title": "Choose species",
+          "data": {
+            "pid": "Result"
+          }
         }
       },
       "abort": {
         "reconfigure_successful": "Plant updated."
+      },
+      "error": {
+        "plantbook_connection": "OpenPlantbook cannot be reached.",
+        "plantbook_no_results": "No results."
       }
     }
   },
@@ -154,12 +170,22 @@
   "options": {
     "step": {
       "init": {
-        "title": "Defaults for outdoor plants",
+        "title": "Defaults and OpenPlantbook",
         "data": {
-          "default_weather_entity": "Default weather",
-          "default_precipitation_entity": "Default rain sensor (mm/h)"
+          "default_weather_entity": "Default weather (outdoor)",
+          "default_precipitation_entity": "Default rain sensor mm/h (outdoor)",
+          "plantbook_client_id": "OpenPlantbook client ID (optional)",
+          "plantbook_client_secret": "OpenPlantbook client secret (optional)"
+        },
+        "data_description": {
+          "plantbook_client_id": "You create the credentials yourself at open.plantbook.io. They are stored only in Home Assistant. Check OpenPlantbook's terms of use first."
         }
       }
+    },
+    "error": {
+      "plantbook_incomplete": "Fill in both client ID and secret, or leave both empty.",
+      "plantbook_auth": "OpenPlantbook rejected the credentials.",
+      "plantbook_connection": "OpenPlantbook cannot be reached."
     }
   }
 }

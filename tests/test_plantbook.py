@@ -1,0 +1,170 @@
+"""Tests for the OpenPlantbook client, hints and options flow (mocked HTTP)."""
+
+import pytest
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.pflanzenpflege.plantbook import (
+    API_BASE,
+    TOKEN_URL,
+    PlantbookAuthError,
+    PlantbookCache,
+    PlantbookClient,
+    care_texts,
+    species_hints,
+    suggest_water_need,
+)
+
+DETAIL = {
+    "pid": "example plant",
+    "display_pid": "Example plant",
+    "min_temp": 15,
+    "max_temp": 28,
+    "min_env_humid": 40,
+    "max_env_humid": 70,
+    "min_soil_moist": 15,
+    "max_soil_moist": 35,
+    "min_light_lux": 3000,
+    "max_light_lux": 20000,
+    "watering": "Water when the top soil is dry.",
+    "fertilization": " ",
+}
+
+
+def test_suggest_water_need():
+    assert suggest_water_need({"min_soil_moist": 10, "max_soil_moist": 30}) == "dry"
+    assert suggest_water_need({"min_soil_moist": 15, "max_soil_moist": 50}) == "moderate"
+    assert suggest_water_need({"min_soil_moist": 45, "max_soil_moist": 65}) == "wet"
+    assert suggest_water_need({}) is None
+    assert suggest_water_need(None) is None
+
+
+def test_species_hints():
+    hints = species_hints(DETAIL, 12.0, 80.0, "low")
+    assert hints == {
+        "species_hints": {"temperature": "too_cold", "humidity": "too_humid", "light": "too_dark"}
+    }
+    assert species_hints(DETAIL, 20.0, 50.0, "medium") == {"species_hints": {}}
+    assert species_hints(DETAIL, None, None, None) == {"species_hints": {}}
+    assert species_hints(None, 1, 1, "low") == {}
+
+
+def test_care_texts():
+    assert care_texts(DETAIL) == {"watering": "Water when the top soil is dry."}
+    assert care_texts({"care": {"soil": "Loamy"}}) == {"soil": "Loamy"}
+    assert care_texts(None) == {}
+
+
+async def test_client_search_and_detail(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(
+        f"{API_BASE}/plant/search",
+        json={"count": 1, "results": [{"pid": "example plant", "display_pid": "Example plant"}]},
+    )
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    client = PlantbookClient(hass, "id", "secret")
+    assert await client.async_search("ex") == []  # too short, no request
+    results = await client.async_search("example")
+    assert results[0]["pid"] == "example plant"
+    assert (await client.async_detail("example plant"))["max_temp"] == 28
+    # token is reused
+    assert sum(1 for c in aioclient_mock.mock_calls if c[1].path.endswith("/token/")) == 1
+
+
+async def test_client_auth_error(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post(TOKEN_URL, status=401)
+    with pytest.raises(PlantbookAuthError):
+        await PlantbookClient(hass, "id", "bad").async_check()
+
+
+async def test_cache_fetches_once(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    cache = PlantbookCache(hass)
+    await cache.async_load()
+    cache.client = PlantbookClient(hass, "id", "secret")
+    assert (await cache.async_ensure("example plant"))["min_temp"] == 15
+    await cache.async_ensure("example plant")
+    detail_calls = [c for c in aioclient_mock.mock_calls if "detail" in c[1].path]
+    assert len(detail_calls) == 1
+
+
+async def _setup_entry(hass: HomeAssistant, options=None):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.pflanzenpflege.const import DOMAIN
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Pflanzenpflege", data={}, unique_id=DOMAIN, options=options or {}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_options_credentials(hass: HomeAssistant, aioclient_mock):
+    entry = await _setup_entry(hass)
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    bad = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"plantbook_client_id": "id"}
+    )
+    assert bad["errors"] == {"base": "plantbook_incomplete"}
+    ok = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"plantbook_client_id": "id", "plantbook_client_secret": "secret"}
+    )
+    assert ok["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["plantbook_client_id"] == "id"
+
+
+async def test_options_wrong_credentials(hass: HomeAssistant, aioclient_mock):
+    entry = await _setup_entry(hass)
+    aioclient_mock.post(TOKEN_URL, status=401)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"plantbook_client_id": "id", "plantbook_client_secret": "x"}
+    )
+    assert res["errors"] == {"base": "plantbook_auth"}
+
+
+async def test_plant_flow_with_search(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(
+        f"{API_BASE}/plant/search",
+        json={"count": 1, "results": [{"pid": "example plant", "display_pid": "Example plant"}]},
+    )
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    entry = await _setup_entry(
+        hass, {"plantbook_client_id": "id", "plantbook_client_secret": "secret"}
+    )
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "plant"), context={"source": "user"}
+    )
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"query": "example"}
+    )
+    assert result["step_id"] == "pick"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"pid": "example plant"}
+    )
+    assert result["step_id"] == "details"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"name": "Fern", "species": "Example plant", "water_need": "dry", "area": "room",
+         "placement": "indoor", "drainage": True, "rain_protected": False, "light": "low"},
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    sub = next(iter(entry.subentries.values()))
+    assert sub.data["plantbook_pid"] == "example plant"
+
+    state = next(
+        s for s in hass.states.async_all("sensor") if "next_watering" in s.entity_id
+    )
+    assert state.attributes["species_care"]["watering"].startswith("Water")
+    assert state.attributes["species_hints"]["light"] == "too_dark"

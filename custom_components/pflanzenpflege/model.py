@@ -18,6 +18,7 @@ from .const import (
     CONF_WEATHER_ENTITY,
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
+    CONF_PLANTBOOK_PID,
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
     CONF_SUBSTRATE,
@@ -52,6 +53,7 @@ class Plant:
     rain_protected: bool = False
     weather_entity: str | None = None
     precipitation_entity: str | None = None
+    plantbook_pid: str | None = None
 
     @classmethod
     def from_subentry(cls, plant_id: str, title: str, data: dict[str, Any]) -> Plant:
@@ -77,6 +79,7 @@ class Plant:
             rain_protected=bool(data.get(CONF_RAIN_PROTECTED, False)),
             weather_entity=data.get(CONF_WEATHER_ENTITY) or None,
             precipitation_entity=data.get(CONF_PRECIP_ENTITY) or None,
+            plantbook_pid=data.get(CONF_PLANTBOOK_PID) or None,
         )
 
 

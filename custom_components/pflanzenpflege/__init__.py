@@ -12,7 +12,9 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .climate import ClimateTracker
 from .history import HistoryStore
+from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET
 from .manager import PlantCareManager
+from .plantbook import PlantbookCache, PlantbookClient
 from .rain import RainTracker
 from .weather import WeatherWatcher
 
@@ -27,6 +29,7 @@ class PlantCareData:
     climate: ClimateTracker
     rain: RainTracker
     manager: PlantCareManager
+    plantbook: PlantbookCache
 
 
 type PlantCareConfigEntry = ConfigEntry[PlantCareData]
@@ -41,8 +44,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
     await climate.async_load()
     rain = RainTracker(hass)
     await rain.async_load()
-    manager = PlantCareManager(hass, entry, history, climate, rain, WeatherWatcher(hass))
-    entry.runtime_data = PlantCareData(history=history, climate=climate, rain=rain, manager=manager)
+    plantbook = PlantbookCache(hass)
+    await plantbook.async_load()
+    client_id = entry.options.get(CONF_PLANTBOOK_ID)
+    client_secret = entry.options.get(CONF_PLANTBOOK_SECRET)
+    if client_id and client_secret:
+        plantbook.client = PlantbookClient(hass, client_id, client_secret)
+    manager = PlantCareManager(
+        hass, entry, history, climate, rain, WeatherWatcher(hass), plantbook
+    )
+    await plantbook.async_prune(manager.plantbook_pids())
+    entry.runtime_data = PlantCareData(
+        history=history, climate=climate, rain=rain, manager=manager, plantbook=plantbook
+    )
 
     entry.async_on_unload(climate.async_track(manager.tracked_climate_keys(), lambda: None))
     entry.async_on_unload(rain.async_track(manager.tracked_rain_entities(), lambda: None))

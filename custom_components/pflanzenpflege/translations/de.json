@@ -12,26 +12,9 @@
       "entry_type": "Pflanze",
       "step": {
         "user": {
-          "title": "Neue Pflanze",
+          "title": "Art suchen",
           "data": {
-            "name": "Name",
-            "species": "Art",
-            "area": "Bereich",
-            "pot_diameter_cm": "Topfdurchmesser",
-            "pot_material": "Topfmaterial",
-            "light": "Licht",
-            "substrate": "Substrat",
-            "drainage": "Abflussloch",
-            "purchase_date": "Kaufdatum",
-            "origin": "Herkunft",
-            "toxicity": "Giftigkeit",
-            "water_need": "Wasserbedarf",
-            "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
-            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)",
-            "placement": "Standort",
-            "rain_protected": "Regengeschützt (überdacht)",
-            "weather_entity": "Wetter (optional, nur draußen)",
-            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
+            "query": "Artname (mind. 3 Zeichen, leer lassen zum Überspringen)"
           }
         },
         "reconfigure": {
@@ -56,10 +39,43 @@
             "weather_entity": "Wetter (optional, nur draußen)",
             "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
           }
+        },
+        "details": {
+          "title": "Neue Pflanze",
+          "data": {
+            "name": "Name",
+            "species": "Art",
+            "area": "Bereich",
+            "pot_diameter_cm": "Topfdurchmesser",
+            "pot_material": "Topfmaterial",
+            "light": "Licht",
+            "substrate": "Substrat",
+            "drainage": "Abflussloch",
+            "purchase_date": "Kaufdatum",
+            "origin": "Herkunft",
+            "toxicity": "Giftigkeit",
+            "water_need": "Wasserbedarf",
+            "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
+            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)",
+            "placement": "Standort",
+            "rain_protected": "Regengeschützt (überdacht)",
+            "weather_entity": "Wetter (optional, nur draußen)",
+            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
+          }
+        },
+        "pick": {
+          "title": "Art wählen",
+          "data": {
+            "pid": "Treffer"
+          }
         }
       },
       "abort": {
         "reconfigure_successful": "Pflanze aktualisiert."
+      },
+      "error": {
+        "plantbook_connection": "OpenPlantbook ist nicht erreichbar.",
+        "plantbook_no_results": "Keine Treffer."
       }
     }
   },
@@ -154,12 +170,22 @@
   "options": {
     "step": {
       "init": {
-        "title": "Standardwerte für Pflanzen draußen",
+        "title": "Standardwerte und OpenPlantbook",
         "data": {
-          "default_weather_entity": "Standard-Wetter",
-          "default_precipitation_entity": "Standard-Regensensor (mm/h)"
+          "default_weather_entity": "Standard-Wetter (draußen)",
+          "default_precipitation_entity": "Standard-Regensensor mm/h (draußen)",
+          "plantbook_client_id": "OpenPlantbook Client-ID (optional)",
+          "plantbook_client_secret": "OpenPlantbook Client-Secret (optional)"
+        },
+        "data_description": {
+          "plantbook_client_id": "Zugangsdaten erzeugst du selbst auf open.plantbook.io. Sie werden nur in Home Assistant gespeichert. Prüfe vorher die Nutzungsbedingungen von OpenPlantbook."
         }
       }
+    },
+    "error": {
+      "plantbook_incomplete": "Bitte Client-ID und Secret beide ausfüllen oder beide leer lassen.",
+      "plantbook_auth": "OpenPlantbook hat die Zugangsdaten abgelehnt.",
+      "plantbook_connection": "OpenPlantbook ist nicht erreichbar."
     }
   }
 }

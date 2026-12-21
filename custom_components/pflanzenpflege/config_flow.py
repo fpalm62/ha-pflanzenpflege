@@ -18,6 +18,12 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
+from .plantbook import (
+    PlantbookAuthError,
+    PlantbookClient,
+    PlantbookError,
+    suggest_water_need,
+)
 from .const import (
     CONF_AREA,
     CONF_CREATED_AT,
@@ -32,6 +38,9 @@ from .const import (
     CONF_WEATHER_ENTITY,
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
+    CONF_PLANTBOOK_ID,
+    CONF_PLANTBOOK_PID,
+    CONF_PLANTBOOK_SECRET,
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
     CONF_SUBSTRATE,
@@ -149,13 +158,28 @@ class PlantCareConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class PlantCareOptionsFlow(OptionsFlow):
-    """Defaults for outdoor plants."""
+    """Defaults for outdoor plants and OpenPlantbook credentials."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Edit the defaults."""
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
+        errors: dict[str, str] = {}
         current = self.config_entry.options
+        if user_input is not None:
+            cleaned = {k: v for k, v in user_input.items() if v not in (None, "")}
+            cid = cleaned.get(CONF_PLANTBOOK_ID)
+            secret = cleaned.get(CONF_PLANTBOOK_SECRET)
+            if bool(cid) != bool(secret):
+                errors["base"] = "plantbook_incomplete"
+            elif cid and secret:
+                try:
+                    await PlantbookClient(self.hass, cid, secret).async_check()
+                except PlantbookAuthError:
+                    errors["base"] = "plantbook_auth"
+                except PlantbookError:
+                    errors["base"] = "plantbook_connection"
+            if not errors:
+                return self.async_create_entry(data=cleaned)
+            current = cleaned
 
         def opt(key: str, sel: selector.Selector) -> tuple[vol.Optional, selector.Selector]:
             value = current.get(key)
@@ -177,22 +201,107 @@ class PlantCareOptionsFlow(OptionsFlow):
                         )
                     ),
                 ),
+                opt(CONF_PLANTBOOK_ID, selector.TextSelector()),
+                opt(
+                    CONF_PLANTBOOK_SECRET,
+                    selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                ),
             ]
         )
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
+        return self.async_show_form(
+            step_id="init", data_schema=vol.Schema(fields), errors=errors
+        )
 
 
 class PlantSubentryFlow(ConfigSubentryFlow):
     """Add or edit a plant."""
 
+    def __init__(self) -> None:
+        self._pid: str | None = None
+        self._defaults: dict[str, Any] = {}
+        self._results: dict[str, str] = {}
+
+    def _plantbook(self):
+        """Return the OpenPlantbook cache with a client, if credentials exist."""
+        entry = self._get_entry()
+        data = getattr(entry, "runtime_data", None)
+        cache = getattr(data, "plantbook", None)
+        return cache if cache is not None and cache.client is not None else None
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Optionally search the species in OpenPlantbook first."""
+        cache = self._plantbook()
+        if cache is None:
+            return await self.async_step_details()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            query = (user_input.get("query") or "").strip()
+            if not query:
+                return await self.async_step_details()
+            try:
+                found = await cache.client.async_search(query)
+            except PlantbookError:
+                errors["base"] = "plantbook_connection"
+            else:
+                if not found:
+                    errors["base"] = "plantbook_no_results"
+                else:
+                    self._results = {
+                        r["pid"]: (r.get("display_pid") or r.get("alias") or r["pid"])
+                        for r in found
+                        if r.get("pid")
+                    }
+                    return await self.async_step_pick()
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema({vol.Optional("query"): selector.TextSelector()}),
+            errors=errors,
+        )
+
+    async def async_step_pick(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Choose one of the search results."""
+        if user_input is not None:
+            pid = user_input["pid"]
+            if pid != "none":
+                self._pid = pid
+                cache = self._plantbook()
+                detail = await cache.async_ensure(pid) if cache else None
+                self._defaults[CONF_SPECIES] = self._results.get(pid, pid)
+                suggestion = suggest_water_need(detail)
+                if suggestion:
+                    self._defaults[CONF_WATER_NEED] = suggestion
+            return await self.async_step_details()
+        options = [{"value": pid, "label": label} for pid, label in self._results.items()]
+        options.append({"value": "none", "label": "-"})
+        return self.async_show_form(
+            step_id="pick",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("pid"): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=options, mode=selector.SelectSelectorMode.DROPDOWN
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_details(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
         """Add a plant."""
         if user_input is not None:
             data = dict(user_input)
             title = data.pop(CONF_NAME)
             data[CONF_CREATED_AT] = dt_util.now().date().isoformat()
+            if self._pid:
+                data[CONF_PLANTBOOK_PID] = self._pid
             return self.async_create_entry(title=title, data=data)
-        return self.async_show_form(step_id="user", data_schema=_plant_schema({}))
+        return self.async_show_form(
+            step_id="details", data_schema=_plant_schema(self._defaults)
+        )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -203,6 +312,8 @@ class PlantSubentryFlow(ConfigSubentryFlow):
             data = dict(user_input)
             title = data.pop(CONF_NAME)
             data[CONF_CREATED_AT] = subentry.data.get(CONF_CREATED_AT)
+            if subentry.data.get(CONF_PLANTBOOK_PID):
+                data[CONF_PLANTBOOK_PID] = subentry.data[CONF_PLANTBOOK_PID]
             return self.async_update_and_abort(
                 self._get_entry(), subentry, title=title, data=data
             )

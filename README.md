@@ -13,7 +13,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.3.0). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.4.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
@@ -23,6 +23,7 @@ Aktuell vorhanden:
 - Pflanzen draußen: Klima aus der Wetter-Entität, Regen siehe unten
 - Service `pflanzenpflege.log_care` zum Eintragen von Pflegeaktionen
 - Historie im Home-Assistant-Speicher
+- Optional: Artdaten aus OpenPlantbook (Artsuche, Wasserbedarf-Vorschlag, Hinweise, Pflegetexte), siehe unten
 
 ### Gießintervall
 
@@ -43,10 +44,19 @@ Aktuell vorhanden:
 
 Alle Zahlen sind Startannahmen aus Faustregeln und nicht wissenschaftlich geprüft. Die Sensoren zeigen die verwendeten Faktoren als Attribute.
 
+### Artdaten über OpenPlantbook (optional)
+
+Die Integration kann Artdaten von [OpenPlantbook](https://open.plantbook.io) abrufen. Dafür legst du dort ein Konto an, erzeugst unter "API keys" eine Client-ID samt Secret und trägst beides in den Optionen der Integration ein. Sie liegen nur in deinem Home Assistant. Dieses Repository enthält keine Daten der Datenbank. Abgerufene Arten werden lokal 30 Tage zwischengespeichert. Lies vorab die Nutzungsbedingungen von OpenPlantbook, sie gelten für deine Nutzung.
+
+- **Artsuche:** Beim Hinzufügen einer Pflanze kannst du die Art suchen. Der Name wird übernommen.
+- **Wasserbedarf-Vorschlag:** Aus der Mitte des Bodenfeuchte-Bereichs der Art: unter 30 % trocken, ab 50 % feucht, sonst mäßig. Das ist eine Annahme, du kannst den Wert im Formular ändern.
+- **Hinweise:** Die Gieß-Sensoren zeigen das Attribut `species_hints`, wenn die geglättete Temperatur oder Luftfeuchte außerhalb des Artbereichs liegt (`too_cold`, `too_warm`, `too_dry`, `too_humid`) oder die gewählte Lichtstufe nicht zum Lux-Bereich passt (`too_dark`, `too_bright`). Die Lichtstufen entsprechen grob 15000, 6000 und 1500 Lux, ebenfalls eine Annahme. Die Einheiten der Artwerte nennt die API-Beschreibung nicht, angenommen werden °C, Prozent und Lux.
+- **Pflegetexte:** Falls vorhanden, steht der Text der Art im Attribut `species_care`.
+
 ## Geplant
 
 1. Gießlogik lernend über Rückmeldungen ("zu früh", "zu spät")
-2. Artdaten über OpenPlantbook und weitere Quellen, eigene Profile
+2. Weitere Artdatenquellen und eigene Profile
 3. Ausgabe über Todo-Listen, Push-Benachrichtigungen mit Aktionsbuttons und eine Dashboard-Karte
 4. Umtopfen und Schädlings- bzw. Gesundheitschecks
 5. Erfassung von Pflanzen über ein Foto

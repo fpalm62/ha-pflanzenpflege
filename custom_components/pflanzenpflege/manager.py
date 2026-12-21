@@ -31,6 +31,7 @@ from .const import (
 )
 from .history import HistoryStore
 from .model import Plant
+from .plantbook import PlantbookCache, care_texts, species_hints
 from .rain import RainTracker
 from .weather import WeatherWatcher, is_raining_now
 
@@ -58,6 +59,7 @@ class PlantCareManager:
         climate: ClimateTracker,
         rain: RainTracker,
         weather: WeatherWatcher,
+        plantbook: PlantbookCache,
     ) -> None:
         self.hass = hass
         self.entry = entry
@@ -65,6 +67,7 @@ class PlantCareManager:
         self.climate = climate
         self.rain = rain
         self.weather = weather
+        self.plantbook = plantbook
 
     # --- lookup -----------------------------------------------------------
     def plants(self) -> list[Plant]:
@@ -74,6 +77,10 @@ class PlantCareManager:
             for sid, sub in self.entry.subentries.items()
             if sub.subentry_type == SUBENTRY_PLANT
         ]
+
+    def plantbook_pids(self) -> set[str]:
+        """Species ids used by plants."""
+        return {p.plantbook_pid for p in self.plants() if p.plantbook_pid}
 
     def weather_entity(self, plant: Plant) -> str | None:
         """Weather entity for an outdoor plant (plant, then default, then first found)."""
@@ -160,6 +167,16 @@ class PlantCareManager:
             rain_expected = self.weather.rain_expected(self.weather_entity(plant)) or is_raining_now(
                 self.hass, plant.precipitation_entity
             )
+        detail = self.plantbook.get(plant.plantbook_pid)
+        if detail:
+            attrs.update(
+                species_hints(
+                    detail, reading.temperature_c, reading.humidity_pct, plant.light
+                )
+            )
+            texts = care_texts(detail)
+            if texts:
+                attrs["species_care"] = texts
         due, postponed = apply_rain_postponement(original_due, now, rain_expected)
 
         attrs.update(
@@ -216,5 +233,7 @@ class PlantCareManager:
     async def async_tick(self) -> None:
         """Hourly update: rain outlook, rain as watering, refresh entities."""
         await self.weather.async_refresh(self.tracked_weather_entities())
+        for pid in self.plantbook_pids():
+            await self.plantbook.async_ensure(pid)
         await self.async_apply_rain()
         self.notify()
