@@ -1,6 +1,6 @@
 {
   "domain": "pflanzenpflege",
-  "name": "Plant Care",
+  "name": "Pflanzenpflege",
   "codeowners": ["@fpalm62"],
   "config_flow": true,
   "documentation": "https://github.com/fpalm62/ha-plant-care",

@@ -1,4 +1,4 @@
-"""Plant Care: watering and fertilizing hints based on room climate."""
+"""Pflanzenpflege: watering and fertilizing hints based on room climate."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ type PlantCareConfigEntry = ConfigEntry[PlantCareData]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) -> bool:
-    """Set up Plant Care from a config entry."""
+    """Set up Pflanzenpflege from a config entry."""
     history = HistoryStore(hass)
     await history.async_load()
     entry.runtime_data = PlantCareData(history=history)

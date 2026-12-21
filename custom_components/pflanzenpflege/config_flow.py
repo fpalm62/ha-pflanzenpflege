@@ -1,4 +1,4 @@
-"""Config flow for Plant Care. Each plant is a config subentry."""
+"""Config flow for Pflanzenpflege. Each plant is a config subentry."""
 
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
 
 
 class PlantCareConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Create the single Plant Care entry."""
+    """Create the single Pflanzenpflege entry."""
 
     VERSION = 1
 
@@ -96,7 +96,7 @@ class PlantCareConfigFlow(ConfigFlow, domain=DOMAIN):
         """Create the entry without any questions."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(title="Plant Care", data={})
+        return self.async_create_entry(title="Pflanzenpflege", data={})
 
     @classmethod
     @callback

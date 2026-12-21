@@ -1,4 +1,4 @@
-"""Constants for the Plant Care integration."""
+"""Constants for the Pflanzenpflege integration."""
 
 from __future__ import annotations
 

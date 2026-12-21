@@ -1,7 +1,7 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Plant Care ist bereits eingerichtet."
+      "already_configured": "Pflanzenpflege ist bereits eingerichtet."
     }
   },
   "config_subentries": {

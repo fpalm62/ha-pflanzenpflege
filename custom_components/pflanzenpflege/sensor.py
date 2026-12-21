@@ -88,7 +88,7 @@ class PlantDueSensor(SensorEntity):
             identifiers={(DOMAIN, plant.plant_id)},
             name=plant.name,
             model=plant.species,
-            manufacturer="Plant Care",
+            manufacturer="Pflanzenpflege",
             suggested_area=plant.area_id,
         )
 

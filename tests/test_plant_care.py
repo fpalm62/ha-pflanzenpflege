@@ -1,4 +1,4 @@
-"""Tests for the Plant Care integration."""
+"""Tests for the Pflanzenpflege integration."""
 
 from datetime import timedelta
 
@@ -11,7 +11,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
-    entry = MockConfigEntry(domain=DOMAIN, title="Plant Care", data={}, unique_id=DOMAIN)
+    entry = MockConfigEntry(domain=DOMAIN, title="Pflanzenpflege", data={}, unique_id=DOMAIN)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
