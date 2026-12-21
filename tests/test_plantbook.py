@@ -168,3 +168,49 @@ async def test_plant_flow_with_search(hass: HomeAssistant, aioclient_mock):
     )
     assert state.attributes["species_care"]["watering"].startswith("Water")
     assert state.attributes["species_hints"]["light"] == "too_dark"
+
+
+async def test_card_search_and_pending_species(hass: HomeAssistant, aioclient_mock, hass_ws_client):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(
+        f"{API_BASE}/plant/search",
+        json={
+            "count": 1,
+            "results": [{"pid": "example plant", "display_pid": "Example plant", "category": "Cat"}],
+        },
+    )
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    entry = await _setup_entry(
+        hass, {"plantbook_client_id": "id", "plantbook_client_secret": "secret"}
+    )
+    ws = await hass_ws_client(hass)
+
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/search", "query": "example"})
+    res = await ws.receive_json()
+    assert res["success"] and res["result"][0] == {
+        "pid": "example plant", "name": "Example plant", "category": "Cat"
+    }
+
+    await ws.send_json(
+        {"id": 2, "type": "pflanzenpflege/select", "pid": "example plant", "name": "Example plant"}
+    )
+    assert (await ws.receive_json())["success"]
+
+    # the next plant flow skips search and pick and goes straight to the form
+    flow = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "plant"), context={"source": "user"}
+    )
+    assert flow["step_id"] == "details"
+    # pending is used once
+    flow2 = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "plant"), context={"source": "user"}
+    )
+    assert flow2["step_id"] == "user"
+
+
+async def test_card_not_configured(hass: HomeAssistant, hass_ws_client):
+    await _setup_entry(hass)
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/search", "query": "example"})
+    res = await ws.receive_json()
+    assert not res["success"] and res["error"]["code"] == "not_configured"

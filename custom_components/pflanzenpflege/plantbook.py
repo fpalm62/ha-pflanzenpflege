@@ -139,10 +139,22 @@ class PlantbookCache:
         self._store: Store = Store(hass, STORE_VERSION, STORE_KEY)
         self._data: dict[str, dict[str, Any]] = {}
         self.client: PlantbookClient | None = None
+        self._pending: tuple[str, str, datetime] | None = None
 
     async def async_load(self) -> None:
         """Load the cache."""
         self._data = await self._store.async_load() or {}
+
+    def set_pending(self, pid: str, name: str) -> None:
+        """Remember a species chosen in the search card."""
+        self._pending = (pid, name, dt_util.utcnow())
+
+    def pop_pending(self) -> tuple[str, str] | None:
+        """Return and clear the chosen species if it is still fresh (30 minutes)."""
+        pending, self._pending = self._pending, None
+        if pending is None or dt_util.utcnow() - pending[2] > timedelta(minutes=30):
+            return None
+        return pending[0], pending[1]
 
     def get(self, pid: str | None) -> dict[str, Any] | None:
         """Return cached details of a species."""

@@ -13,7 +13,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.5.2). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.6.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
@@ -67,6 +67,13 @@ Die Integration kann Artdaten von [OpenPlantbook](https://open.plantbook.io) abr
 - **Artsuche:** Beim Hinzufügen einer Pflanze kannst du die Art suchen. Der Name wird übernommen.
 - **Wasserbedarf-Vorschlag:** Aus der Mitte des Bodenfeuchte-Bereichs der Art: unter 30 % trocken, ab 50 % feucht, sonst mäßig. Das ist eine Annahme, du kannst den Wert im Formular ändern.
 - **Hinweise:** Die Gieß-Sensoren zeigen das Attribut `species_hints`, wenn die geglättete Temperatur oder Luftfeuchte außerhalb des Artbereichs liegt (`too_cold`, `too_warm`, `too_dry`, `too_humid`) oder die gewählte Lichtstufe nicht zum Lux-Bereich passt (`too_dark`, `too_bright`). Die Lichtstufen entsprechen grob 15000, 6000 und 1500 Lux, ebenfalls eine Annahme. Die Einheiten der Artwerte nennt die API-Beschreibung nicht, angenommen werden °C, Prozent und Lux.
+- **Live-Suche:** Die Karte `custom:pflanzenpflege-search-card` sucht beim Tippen (ab 3 Zeichen). Ein Klick auf einen Treffer merkt die Art 30 Minuten vor. Wenn du danach "Pflanze hinzufügen" wählst, entfällt die Suche im Formular und die Art ist schon eingetragen. Die Karte ist nur für Administrator:innen nutzbar. Beispiel:
+
+```yaml
+type: custom:pflanzenpflege-search-card
+title: Pflanzenart suchen
+```
+
 - **Pflegetexte:** Falls vorhanden, steht der Text der Art im Attribut `species_care`.
 
 ## Geplant

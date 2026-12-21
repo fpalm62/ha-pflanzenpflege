@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 
+from . import card
 from .climate import ClimateTracker
 from .history import HistoryStore
 from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET, DOMAIN
@@ -46,6 +47,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await entry.runtime_data.notifier.async_send_all()
 
     hass.services.async_register(DOMAIN, "send_reminders", _send_reminders)
+    await card.async_register(hass)
     return True
 
 

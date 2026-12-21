@@ -4,6 +4,12 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.6.0] - 2026-12-21
+
+### Hinzugefügt
+- Dashboard-Karte `pflanzenpflege-search-card` mit Live-Suche in OpenPlantbook beim Tippen
+- Gewählte Art wird für die nächste neue Pflanze vorgemerkt und überspringt die Suche im Formular
+
 ## [0.5.2] - 2026-12-21
 
 ### Geändert

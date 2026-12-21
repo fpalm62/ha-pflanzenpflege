@@ -261,6 +261,14 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         cache = self._plantbook()
         if cache is None:
             return await self.async_step_details()
+        pending = cache.pop_pending()
+        if pending is not None:
+            self._pid = pending[0]
+            self._defaults[CONF_SPECIES] = pending[1]
+            suggestion = suggest_water_need(await cache.async_ensure(pending[0]))
+            if suggestion:
+                self._defaults[CONF_WATER_NEED] = suggestion
+            return await self.async_step_details()
         errors: dict[str, str] = {}
         if user_input is not None:
             query = (user_input.get("query") or "").strip()
