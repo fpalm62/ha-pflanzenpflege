@@ -24,7 +24,10 @@
             "drainage": "Abflussloch",
             "purchase_date": "Kaufdatum",
             "origin": "Herkunft",
-            "toxicity": "Giftigkeit"
+            "toxicity": "Giftigkeit",
+            "water_need": "Wasserbedarf",
+            "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
+            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)"
           }
         },
         "reconfigure": {
@@ -40,7 +43,10 @@
             "drainage": "Abflussloch",
             "purchase_date": "Kaufdatum",
             "origin": "Herkunft",
-            "toxicity": "Giftigkeit"
+            "toxicity": "Giftigkeit",
+            "water_need": "Wasserbedarf",
+            "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
+            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)"
           }
         }
       },
@@ -100,6 +106,13 @@
         "repotted": "Umgetopft",
         "pest_treated": "Schädlinge behandelt",
         "checked": "Kontrolliert"
+      }
+    },
+    "water_need": {
+      "options": {
+        "dry": "Trocken (z. B. Sukkulenten)",
+        "moderate": "Mäßig",
+        "wet": "Feucht"
       }
     }
   },

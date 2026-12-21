@@ -16,7 +16,11 @@ CONF_PURCHASE_DATE = "purchase_date"
 CONF_ORIGIN = "origin"
 CONF_TOXICITY = "toxicity"
 CONF_CREATED_AT = "created_at"
+CONF_WATER_NEED = "water_need"
+CONF_TEMP_ENTITY = "temperature_entity"
+CONF_HUMIDITY_ENTITY = "humidity_entity"
 
+WATER_NEEDS = ["dry", "moderate", "wet"]
 POT_MATERIALS = ["clay", "plastic", "ceramic", "other"]
 LIGHT_LEVELS = ["bright", "medium", "low"]
 SUBSTRATES = ["soil", "coco", "hydro", "mineral", "other"]

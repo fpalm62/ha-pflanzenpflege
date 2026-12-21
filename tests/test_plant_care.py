@@ -98,3 +98,52 @@ async def test_history_pruned_after_plant_removed(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     assert entry.runtime_data.history.events(plant_id) == []
+
+
+async def test_climate_from_area_changes_interval(hass: HomeAssistant) -> None:
+    """Area sensors feed the watering interval and show up as attributes."""
+    from homeassistant.helpers import area_registry as ar
+
+    hass.states.async_set("sensor.test_temp", "24", {"device_class": "temperature"})
+    hass.states.async_set("sensor.test_hum", "50", {"device_class": "humidity"})
+    area = ar.async_get(hass).async_create(
+        "Testraum",
+        temperature_entity_id="sensor.test_temp",
+        humidity_entity_id="sensor.test_hum",
+    )
+
+    entry = await _setup(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_PLANT), context={"source": "user"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"name": "Klima", "area": area.id, "water_need": "moderate", "drainage": True},
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+    ent_reg = er.async_get(hass)
+    water = next(
+        e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        if e.translation_key == "next_watering"
+    )
+    attrs = hass.states.get(water.entity_id).attributes
+    assert attrs["climate_source"] == "area"
+    assert attrs["factors"]["temperature"] == 0.84
+    assert attrs["smoothed_temperature_c"] == 24.0
+    assert "note" not in attrs
+
+
+async def test_no_climate_data_is_flagged(hass: HomeAssistant) -> None:
+    """Without sensors the interval is neutral and flagged."""
+    entry = await _setup(hass)
+    await _add_plant(hass, entry)
+    ent_reg = er.async_get(hass)
+    water = next(
+        e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        if e.translation_key == "next_watering"
+    )
+    attrs = hass.states.get(water.entity_id).attributes
+    assert attrs["note"] == "no_climate_data"
+    assert attrs["climate_source"] == "none"

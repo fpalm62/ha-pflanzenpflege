@@ -28,13 +28,17 @@ from .const import (
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
     CONF_SUBSTRATE,
+    CONF_TEMP_ENTITY,
+    CONF_HUMIDITY_ENTITY,
     CONF_TOXICITY,
+    CONF_WATER_NEED,
     DOMAIN,
     LIGHT_LEVELS,
     POT_MATERIALS,
     SUBENTRY_PLANT,
     SUBSTRATES,
     TOXICITY_LEVELS,
+    WATER_NEEDS,
 )
 
 CONF_NAME = "name"
@@ -66,6 +70,9 @@ def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
             ): selector.TextSelector(),
             opt(CONF_SPECIES): selector.TextSelector(),
             vol.Required(
+                CONF_WATER_NEED, default=defaults.get(CONF_WATER_NEED, "moderate")
+            ): _select(WATER_NEEDS, "water_need"),
+            vol.Required(
                 CONF_AREA, description={"suggested_value": defaults.get(CONF_AREA)}
             ): selector.AreaSelector(),
             opt(CONF_POT_DIAMETER): selector.NumberSelector(
@@ -83,6 +90,12 @@ def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
             opt(CONF_PURCHASE_DATE): selector.DateSelector(),
             opt(CONF_ORIGIN): selector.TextSelector(),
             opt(CONF_TOXICITY): _select(TOXICITY_LEVELS, "toxicity"),
+            opt(CONF_TEMP_ENTITY): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+            ),
+            opt(CONF_HUMIDITY_ENTITY): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
+            ),
         }
     )
 

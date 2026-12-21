@@ -24,7 +24,10 @@
             "drainage": "Drainage hole",
             "purchase_date": "Purchase date",
             "origin": "Origin",
-            "toxicity": "Toxicity"
+            "toxicity": "Toxicity",
+            "water_need": "Water need",
+            "temperature_entity": "Temperature sensor (optional, else area)",
+            "humidity_entity": "Humidity sensor (optional, else area)"
           }
         },
         "reconfigure": {
@@ -40,7 +43,10 @@
             "drainage": "Drainage hole",
             "purchase_date": "Purchase date",
             "origin": "Origin",
-            "toxicity": "Toxicity"
+            "toxicity": "Toxicity",
+            "water_need": "Water need",
+            "temperature_entity": "Temperature sensor (optional, else area)",
+            "humidity_entity": "Humidity sensor (optional, else area)"
           }
         }
       },
@@ -100,6 +106,13 @@
         "repotted": "Repotted",
         "pest_treated": "Pest treated",
         "checked": "Checked"
+      }
+    },
+    "water_need": {
+      "options": {
+        "dry": "Dry (e.g. succulents)",
+        "moderate": "Moderate",
+        "wet": "Wet"
       }
     }
   },

@@ -17,7 +17,10 @@ from .const import (
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
     CONF_SUBSTRATE,
+    CONF_TEMP_ENTITY,
+    CONF_HUMIDITY_ENTITY,
     CONF_TOXICITY,
+    CONF_WATER_NEED,
 )
 
 
@@ -38,6 +41,9 @@ class Plant:
     origin: str | None = None
     toxicity: str | None = None
     created_at: date | None = None
+    water_need: str = "moderate"
+    temperature_entity: str | None = None
+    humidity_entity: str | None = None
 
     @classmethod
     def from_subentry(cls, plant_id: str, title: str, data: dict[str, Any]) -> Plant:
@@ -56,6 +62,9 @@ class Plant:
             origin=data.get(CONF_ORIGIN) or None,
             toxicity=data.get(CONF_TOXICITY),
             created_at=_parse_date(data.get(CONF_CREATED_AT)),
+            water_need=data.get(CONF_WATER_NEED) or "moderate",
+            temperature_entity=data.get(CONF_TEMP_ENTITY) or None,
+            humidity_entity=data.get(CONF_HUMIDITY_ENTITY) or None,
         )
 
 
