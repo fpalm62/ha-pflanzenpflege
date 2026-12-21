@@ -7,13 +7,11 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers import entity_registry as er
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    DOMAIN,
     CONF_NOTIFY_FEEDBACK,
     CONF_NOTIFY_SERVICES,
     CONF_NOTIFY_TIME,
@@ -144,13 +142,8 @@ class Notifier:
 
     def _room_picture(self, plants: list) -> str | None:
         """Picture URL of the first plant with a photo (short-lived token URL)."""
-        registry = er.async_get(self.hass)
         for plant in plants:
-            if not plant.image_id:
-                continue
-            entity_id = registry.async_get_entity_id("image", DOMAIN, f"{plant.plant_id}_image")
-            state = self.hass.states.get(entity_id) if entity_id else None
-            if state and (url := state.attributes.get("entity_picture")):
+            if url := self.manager.plant_picture(plant):
                 return url
         return None
 

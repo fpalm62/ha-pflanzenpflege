@@ -58,6 +58,19 @@ class HistoryStore:
         self._data.setdefault(plant_id, []).append(event)
         await self._store.async_save(self._data)
 
+    async def async_remove_last(
+        self, plant_id: str, event_types: str | tuple[str, ...]
+    ) -> dict[str, Any] | None:
+        """Remove the newest event of the given type(s) and return it."""
+        types = (event_types,) if isinstance(event_types, str) else event_types
+        events = self._data.get(plant_id, [])
+        for index in range(len(events) - 1, -1, -1):
+            if events[index]["type"] in types:
+                removed = events.pop(index)
+                await self._store.async_save(self._data)
+                return removed
+        return None
+
     async def async_prune(self, valid_plant_ids: set[str]) -> None:
         """Drop the history of plants that no longer exist."""
         stale = [pid for pid in self._data if pid not in valid_plant_ids]

@@ -324,3 +324,54 @@ async def test_last_watered_sets_start_of_interval(hass: HomeAssistant) -> None:
     )
     later = _sensor(hass, entry, "next_watering", "zukunft")
     assert dt_util.parse_datetime(later.state) > dt_util.utcnow()
+
+
+async def test_room_card_overview_care_undo_feedback(hass: HomeAssistant, hass_ws_client) -> None:
+    """The room card sees plants, logs care, undoes it and gives feedback."""
+    entry = await _setup(hass)
+    sid = await _add(
+        hass, entry,
+        {"name": "Karte", "area": "wohnzimmer", "water_need": "moderate", "drainage": True},
+    )
+    await _make_due(hass, entry, sid)
+    ws = await hass_ws_client(hass)
+
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/overview"})
+    assert (await ws.receive_json())["success"]
+    first = await ws.receive_json()
+    assert first["type"] == "event"
+    plant = first["event"][0]["plants"][0]
+    assert plant["name"] == "Karte"
+    assert set(plant["tasks"]) == {"watering", "fertilizing", "repotting"}
+    assert plant["can_undo"]["watering"] is False
+    old_due = plant["tasks"]["watering"]["due"]
+
+    await ws.send_json(
+        {"id": 2, "type": "pflanzenpflege/care", "plant_id": sid, "action": "watered"}
+    )
+    # the subscription pushes the new state before or after the result
+    messages = [await ws.receive_json(), await ws.receive_json()]
+    assert any(m["type"] == "result" and m["success"] for m in messages)
+    pushed = next(m for m in messages if m["type"] == "event")["event"][0]["plants"][0]
+    assert pushed["can_undo"]["watering"] is True
+    assert pushed["tasks"]["watering"]["due"] > old_due
+
+    await ws.send_json(
+        {"id": 3, "type": "pflanzenpflege/feedback", "plant_id": sid,
+         "kind": "watering", "direction": "too_early"}
+    )
+    messages = [await ws.receive_json(), await ws.receive_json()]
+    result = next(m for m in messages if m["type"] == "result")
+    assert result["result"]["factor"] > 1
+
+    await ws.send_json({"id": 4, "type": "pflanzenpflege/undo", "plant_id": sid, "kind": "watering"})
+    messages = [await ws.receive_json(), await ws.receive_json()]
+    result = next(m for m in messages if m["type"] == "result")
+    assert result["result"]["undone"] is True
+    after = next(m for m in messages if m["type"] == "event")["event"][0]["plants"][0]
+    assert after["can_undo"]["watering"] is False
+    assert after["tasks"]["watering"]["learned_factor"] == 1
+    assert after["tasks"]["watering"]["due"] == old_due
+
+    await ws.send_json({"id": 5, "type": "pflanzenpflege/undo", "plant_id": "nope", "kind": "watering"})
+    assert (await ws.receive_json())["success"] is False

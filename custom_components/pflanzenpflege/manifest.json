@@ -10,7 +10,7 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/fpalm62/ha-pflanzenpflege/issues",
   "requirements": [],
-  "version": "0.11.1",
+  "version": "0.12.0",
   "after_dependencies": [
     "frontend",
     "http"

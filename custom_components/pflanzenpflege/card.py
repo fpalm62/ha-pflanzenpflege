@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .plantbook import PlantbookCache, PlantbookError, species_summary
+from .roomcard import async_register as async_register_room_card
 
 CARD_URL = f"/{DOMAIN}/search-card.js"
 CARD_FILE = Path(__file__).parent / "www" / "pflanzenpflege-search-card.js"
@@ -136,6 +137,7 @@ async def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_suggestions)
     websocket_api.async_register_command(hass, ws_detail)
     websocket_api.async_register_command(hass, ws_clear)
+    await async_register_room_card(hass)
     if getattr(hass, "http", None) is None:
         return
     from homeassistant.components.http import StaticPathConfig

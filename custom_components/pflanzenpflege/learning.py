@@ -77,6 +77,20 @@ class LearningStore:
         await self._store.async_save(self._data)
         return float(entry["factor"])
 
+    async def async_revert(
+        self, plant_id: str, watering: str | None, kind: str = "watering"
+    ) -> bool:
+        """Undo the feedback given for one watering. Returns True if something was reverted."""
+        entry = self._data.get(self._key(plant_id, kind))
+        last = entry.get("last") if entry else None
+        if not entry or not last or not watering or last.get("watering") != watering:
+            return False
+        entry["factor"] = float(last["before"])
+        entry["count"] = max(0, int(entry["count"]) - 1)
+        del entry["last"]
+        await self._store.async_save(self._data)
+        return True
+
     async def async_prune(self, valid_plant_ids: set[str]) -> None:
         """Drop data of plants that no longer exist."""
         stale = [k for k in self._data if k.split(":")[0] not in valid_plant_ids]

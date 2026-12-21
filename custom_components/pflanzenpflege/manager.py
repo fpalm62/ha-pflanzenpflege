@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
@@ -26,6 +27,7 @@ from .const import (
     CONF_DEFAULT_WEATHER,
     CONF_SUGGEST_TERMS,
     DEFAULT_SUGGEST_TERMS,
+    DOMAIN,
     EVENT_FEEDBACK_EARLY,
     EVENT_FEEDBACK_LATE,
     EVENT_FERTILIZED,
@@ -298,6 +300,93 @@ class PlantCareManager:
         """Record a care action and refresh the entities."""
         await self.history.async_add(plant_id, event_type, note=note)
         self.notify()
+
+    async def async_care(
+        self,
+        plant_id: str,
+        event_type: str,
+        note: str | None = None,
+        pot_diameter_cm: float | None = None,
+    ) -> None:
+        """Record a care action; repotting can update the pot size."""
+        await self.async_log(plant_id, event_type, note=note)
+        if event_type == EVENT_REPOTTED and pot_diameter_cm:
+            await self.async_set_pot_diameter(plant_id, pot_diameter_cm)
+
+    async def async_undo(self, plant_id: str, kind: str) -> bool:
+        """Remove the last watering, fertilizing or repotting entry (and its feedback)."""
+        event_type = {
+            KIND_WATERING: EVENT_WATERED,
+            KIND_FERTILIZING: EVENT_FERTILIZED,
+            KIND_REPOTTING: EVENT_REPOTTED,
+        }.get(kind)
+        if event_type is None:
+            return False
+        removed = await self.history.async_remove_last(plant_id, event_type)
+        if removed is None:
+            return False
+        when = dt_util.parse_datetime(removed["time"])
+        if when is not None and kind in (KIND_WATERING, KIND_FERTILIZING):
+            if await self.learning.async_revert(plant_id, when.isoformat(), kind):
+                await self.history.async_remove_last(
+                    plant_id, (EVENT_FEEDBACK_EARLY, EVENT_FEEDBACK_LATE)
+                )
+        self.notify()
+        return True
+
+    def plant_picture(self, plant: Plant) -> str | None:
+        """URL of the photo of a plant (short-lived token URL), if it has one."""
+        if not plant.image_id:
+            return None
+        registry = er.async_get(self.hass)
+        entity_id = registry.async_get_entity_id("image", DOMAIN, f"{plant.plant_id}_image")
+        state = self.hass.states.get(entity_id) if entity_id else None
+        return state.attributes.get("entity_picture") if state else None
+
+    def overview(self, room: str | None = None) -> list[dict[str, Any]]:
+        """All rooms with their plants and care status, for the room card."""
+        wanted = room.casefold() if room else None
+        rooms: dict[str, dict[str, Any]] = {}
+        for plant in self.plants():
+            key = plant.area_id or NO_ROOM_KEY
+            name = self.room_name(plant)
+            if wanted and wanted not in (key.casefold(), name.casefold()):
+                continue
+            tasks = {}
+            for kind in KINDS:
+                status = self.status(plant, kind)
+                tasks[kind] = {
+                    "due": status.due.isoformat(),
+                    "text": self.task_text(plant, kind),
+                    "learned_factor": status.attributes.get("learned_factor"),
+                }
+            events = self.history.events(plant.plant_id)
+            rooms.setdefault(key, {"key": key, "name": name, "plants": []})["plants"].append(
+                {
+                    "id": plant.plant_id,
+                    "name": plant.name,
+                    "species": plant.species,
+                    "picture": self.plant_picture(plant),
+                    "tasks": tasks,
+                    "can_undo": {
+                        kind: any(e["type"] == ev for e in events)
+                        for kind, ev in (
+                            (KIND_WATERING, EVENT_WATERED),
+                            (KIND_FERTILIZING, EVENT_FERTILIZED),
+                            (KIND_REPOTTING, EVENT_REPOTTED),
+                        )
+                    },
+                    "health": [
+                        {"type": e["type"], "time": e["time"], "note": e.get("note")}
+                        for e in self.health_log(plant.plant_id, 3)
+                    ],
+                }
+            )
+        for data in rooms.values():
+            data["plants"].sort(
+                key=lambda p: (min(t["due"] for t in p["tasks"].values()), p["name"].casefold())
+            )
+        return sorted(rooms.values(), key=lambda r: r["name"].casefold())
 
     def task_text(self, plant: Plant, kind: str) -> str:
         """Localized verb of a care task (hydro plants refill and replace solution)."""

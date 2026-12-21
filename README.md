@@ -109,6 +109,14 @@ type: custom:pflanzenpflege-search-card
 title: Pflanzenart suchen
 ```
 
+- **Raumkarte:** Die Karte `custom:pflanzenpflege-room-card` zeigt die Pflanzen eines Raums (oder aller Räume) mit Foto und den Fristen für Gießen, Düngen und Umtopfen. Direkt in der Liste stehen die Buttons "Gegossen" und "Gedüngt". Danach erscheint für 20 Sekunden eine Zeile mit "Zu früh", "Zu spät" und "Rückgängig". Ein Klick auf die Pflanze öffnet die Details: Erledigt, Rückgängig und Rückmeldung je Pflegeart, Umtopfen mit optionalem neuem Topfdurchmesser sowie Schädlinge, Krankheit, Behandelt und Kontrolliert mit Notiz und den letzten Einträgen. Die Karte aktualisiert sich live und kann von allen Nutzer:innen bedient werden, die das Dashboard sehen. Beispiel:
+
+```yaml
+type: custom:pflanzenpflege-room-card
+room: Wohnzimmer # optional: Name oder ID des Bereichs, ohne Angabe alle Räume
+title: Pflanzen # optional, "" blendet die Überschrift aus
+```
+
 - **Pflegetexte:** Falls vorhanden, steht der Text der Art im Attribut `species_care`.
 
 ## Geplant

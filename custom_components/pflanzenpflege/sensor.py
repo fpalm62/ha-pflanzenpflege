@@ -18,7 +18,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import PlantCareConfigEntry
 from .const import (
     DOMAIN,
-    EVENT_REPOTTED,
     EVENT_TYPES,
     SIGNAL_UPDATED,
 )
@@ -114,9 +113,9 @@ class PlantDueSensor(SensorEntity):
         pot_diameter_cm: float | None = None,
     ) -> None:
         """Record a care action for this plant (repotting can update the pot size)."""
-        await self._manager.async_log(self._plant.plant_id, type, note=note)
-        if type == EVENT_REPOTTED and pot_diameter_cm:
-            await self._manager.async_set_pot_diameter(self._plant.plant_id, pot_diameter_cm)
+        await self._manager.async_care(
+            self._plant.plant_id, type, note=note, pot_diameter_cm=pot_diameter_cm
+        )
 
     async def async_get_history(
         self, limit: int = 20, types: list[str] | None = None

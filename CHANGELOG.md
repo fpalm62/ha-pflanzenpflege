@@ -4,6 +4,14 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.12.0] - 2026-12-21
+
+### Hinzugefügt
+- Raumkarte `custom:pflanzenpflege-room-card`: Pflanzen je Raum mit Foto, Fristen und den Buttons "Gegossen" und "Gedüngt" direkt in der Liste, danach "Zu früh", "Zu spät" und "Rückgängig"
+- Detailansicht je Pflanze mit Umtopfen, Rückgängig und Rückmeldung je Pflegeart sowie Schädlingen, Krankheit, Behandlung und Kontrolle mit Notiz
+- Rückgängig macht den letzten Eintrag (Gießen, Düngen, Umtopfen) samt zugehöriger Rückmeldung am Lernfaktor rückgängig
+- Websocket-Befehle `pflanzenpflege/overview` (Live-Abo), `care`, `undo` und `feedback`
+
 ## [0.11.1] - 2026-12-21
 
 ### Hinzugefügt
