@@ -4,6 +4,12 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.5.1] - 2026-12-21
+
+### Behoben
+- Version 0.5.0 enthielt eine leere `manifest.json` und ließ sich nicht laden. Bitte direkt auf 0.5.1 aktualisieren.
+- Links zu Dokumentation und Fehlerberichten zeigen auf das richtige Repository
+
 ## [0.5.0] - 2026-12-21
 
 ### Hinzugefügt
