@@ -6,7 +6,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.0.1). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.1.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit)

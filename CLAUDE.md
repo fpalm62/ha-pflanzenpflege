@@ -12,3 +12,5 @@ Dieses Repository ist **öffentlich**. Nichts hineinschreiben, was nicht öffent
 Vor jedem Commit prüfen: `git diff --cached` auf solche Inhalte durchsehen.
 
 Lizenz: AGPL-3.0. Neue Abhängigkeiten müssen damit kompatibel sein.
+
+Versionierung: Semantic Versioning. Die Version in `custom_components/pflanzenpflege/manifest.json` entspricht dem Release-Tag (`v0.1.0`). Vor jedem Release Version erhöhen, Tests ausführen, dann Tag und GitHub-Release erstellen.
