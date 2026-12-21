@@ -18,6 +18,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
+from . import images
 from .plantbook import (
     PlantbookAuthError,
     PlantbookClient,
@@ -38,6 +39,9 @@ from .const import (
     CONF_WEATHER_ENTITY,
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
+    CONF_IMAGE_ID,
+    CONF_IMAGE_REMOVE,
+    CONF_IMAGE_UPLOAD,
     CONF_NOTIFY_SERVICES,
     CONF_SUGGEST_TERMS,
     DEFAULT_SUGGEST_TERMS,
@@ -76,7 +80,7 @@ def _select(options: list[str], key: str) -> selector.SelectSelector:
     )
 
 
-def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
+def _plant_schema(defaults: dict[str, Any], reconfigure: bool = False) -> vol.Schema:
     """Build the plant form; defaults are shown as suggested values."""
 
     def opt(key: str) -> vol.Optional:
@@ -85,11 +89,20 @@ def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
             return vol.Optional(key)
         return vol.Optional(key, description={"suggested_value": value})
 
+    photo_fields: dict[Any, Any] = {
+        vol.Optional(CONF_IMAGE_UPLOAD): selector.FileSelector(
+            selector.FileSelectorConfig(accept="image/*")
+        )
+    }
+    if reconfigure and defaults.get(CONF_IMAGE_ID):
+        photo_fields[vol.Optional(CONF_IMAGE_REMOVE, default=False)] = selector.BooleanSelector()
+
     return vol.Schema(
         {
             vol.Required(
                 CONF_NAME, description={"suggested_value": defaults.get(CONF_NAME)}
             ): selector.TextSelector(),
+            **photo_fields,
             opt(CONF_SPECIES): selector.TextSelector(),
             vol.Required(
                 CONF_WATER_NEED, default=defaults.get(CONF_WATER_NEED, "moderate")
@@ -353,6 +366,9 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             data = dict(user_input)
             title = data.pop(CONF_NAME)
+            upload = data.pop(CONF_IMAGE_UPLOAD, None)
+            if upload:
+                data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
             data[CONF_CREATED_AT] = dt_util.now().date().isoformat()
             if self._pid:
                 data[CONF_PLANTBOOK_PID] = self._pid
@@ -369,6 +385,16 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             data = dict(user_input)
             title = data.pop(CONF_NAME)
+            upload = data.pop(CONF_IMAGE_UPLOAD, None)
+            remove = data.pop(CONF_IMAGE_REMOVE, False)
+            old_image = subentry.data.get(CONF_IMAGE_ID)
+            if upload:
+                data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
+                await images.async_delete(self.hass, old_image)
+            elif remove:
+                await images.async_delete(self.hass, old_image)
+            elif old_image:
+                data[CONF_IMAGE_ID] = old_image
             data[CONF_CREATED_AT] = subentry.data.get(CONF_CREATED_AT)
             if subentry.data.get(CONF_PLANTBOOK_PID):
                 data[CONF_PLANTBOOK_PID] = subentry.data[CONF_PLANTBOOK_PID]
@@ -377,5 +403,5 @@ class PlantSubentryFlow(ConfigSubentryFlow):
             )
         defaults = {CONF_NAME: subentry.title, **subentry.data}
         return self.async_show_form(
-            step_id="reconfigure", data_schema=_plant_schema(defaults)
+            step_id="reconfigure", data_schema=_plant_schema(defaults, reconfigure=True)
         )

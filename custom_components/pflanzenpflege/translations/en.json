@@ -37,7 +37,9 @@
             "placement": "Placement",
             "rain_protected": "Rain protected (covered)",
             "weather_entity": "Weather (optional, outdoor only)",
-            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
+            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)",
+            "photo": "Photo (optional)",
+            "remove_photo": "Remove photo"
           }
         },
         "details": {
@@ -60,7 +62,8 @@
             "placement": "Placement",
             "rain_protected": "Rain protected (covered)",
             "weather_entity": "Weather (optional, outdoor only)",
-            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
+            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)",
+            "photo": "Photo (optional)"
           }
         },
         "pick": {
@@ -99,6 +102,11 @@
       },
       "fertilized": {
         "name": "Fertilized"
+      }
+    },
+    "image": {
+      "photo": {
+        "name": "Photo"
       }
     }
   },

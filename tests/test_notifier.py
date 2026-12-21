@@ -80,3 +80,69 @@ async def test_no_services_no_message(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     await hass.services.async_call(DOMAIN, "send_reminders", blocking=True)
     assert calls == []
+
+
+async def test_photo_upload_entity_and_push(hass: HomeAssistant, tmp_path) -> None:
+    """A photo uploaded in the plant form becomes an image entity and is sent in the push."""
+    import contextlib
+    from unittest.mock import patch
+
+    from PIL import Image
+
+    from custom_components.pflanzenpflege import images
+
+    src = tmp_path / "upload.png"
+    Image.new("RGB", (2000, 1000), "green").save(src)
+
+    @contextlib.contextmanager
+    def _fake(hass_, file_id):
+        assert file_id == "0b3f3a52-6f1c-4a0e-9d52-3f8e3d2a9c11"
+        yield src
+
+    entry, calls = await _setup_overdue(hass)
+    with patch.object(images, "process_uploaded_file", _fake):
+        flow = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, SUBENTRY_PLANT), context={"source": "user"}
+        )
+        assert flow["step_id"] == "details"
+        result = await hass.config_entries.subentries.async_configure(
+            flow["flow_id"],
+            {
+                "name": "Photo plant",
+                "photo": "0b3f3a52-6f1c-4a0e-9d52-3f8e3d2a9c11",
+                "area": "room_a",
+                "placement": "indoor",
+                "water_need": "moderate",
+                "drainage": True,
+                "rain_protected": False,
+            },
+        )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+    sub = next(s for s in entry.subentries.values() if s.title == "Photo plant")
+    image_id = sub.data["image_id"]
+    assert "photo" not in sub.data
+    stored = images.image_path(hass, image_id)
+    assert stored.is_file()
+    with Image.open(stored) as img:
+        assert max(img.size) <= 1024
+
+    ent = er.async_get(hass).async_get_entity_id("image", DOMAIN, f"{sub.subentry_id}_image")
+    assert ent is not None
+    assert hass.states.get(ent).attributes["entity_picture"].startswith("/api/image_proxy/")
+
+    # the push picks the photo of a due plant that has one
+    plant = next(p for p in entry.runtime_data.manager.plants() if p.name == "Photo plant")
+    url = entry.runtime_data.notifier._room_picture([plant])
+    assert url and url.startswith("/api/image_proxy/")
+
+
+async def test_unused_photos_are_pruned(hass: HomeAssistant, tmp_path) -> None:
+    from custom_components.pflanzenpflege import images
+
+    folder = images.image_dir(hass)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "orphan.jpg").write_bytes(b"x")
+    await _setup_overdue(hass)
+    assert not (folder / "orphan.jpg").exists()

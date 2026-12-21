@@ -144,4 +144,5 @@ async def async_register(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
     )
-    add_extra_js_url(hass, CARD_URL)
+    if "frontend" in hass.config.components:
+        add_extra_js_url(hass, CARD_URL)

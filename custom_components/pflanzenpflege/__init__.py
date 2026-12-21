@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 
-from . import card
+from . import card, images
 from .climate import ClimateTracker
 from .history import HistoryStore
 from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET, DOMAIN
@@ -21,7 +21,7 @@ from .plantbook import PlantbookCache, PlantbookClient
 from .rain import RainTracker
 from .weather import WeatherWatcher
 
-PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.TODO]
+PLATFORMS = [Platform.BUTTON, Platform.IMAGE, Platform.SENSOR, Platform.TODO]
 
 
 @dataclass
@@ -70,6 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
         hass, entry, history, climate, rain, WeatherWatcher(hass), plantbook
     )
     await plantbook.async_prune(manager.plantbook_pids())
+    await images.async_prune(hass, {p.image_id for p in manager.plants() if p.image_id})
     notifier = Notifier(hass, entry, manager)
     entry.runtime_data = PlantCareData(
         history=history,

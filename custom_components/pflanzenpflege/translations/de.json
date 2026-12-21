@@ -37,7 +37,9 @@
             "placement": "Standort",
             "rain_protected": "Regengeschützt (überdacht)",
             "weather_entity": "Wetter (optional, nur draußen)",
-            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
+            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)",
+            "photo": "Foto (optional)",
+            "remove_photo": "Foto entfernen"
           }
         },
         "details": {
@@ -60,7 +62,8 @@
             "placement": "Standort",
             "rain_protected": "Regengeschützt (überdacht)",
             "weather_entity": "Wetter (optional, nur draußen)",
-            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
+            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)",
+            "photo": "Foto (optional)"
           }
         },
         "pick": {
@@ -99,6 +102,11 @@
       },
       "fertilized": {
         "name": "Gedüngt"
+      }
+    },
+    "image": {
+      "photo": {
+        "name": "Foto"
       }
     }
   },

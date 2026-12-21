@@ -13,7 +13,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.8.0). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.9.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
@@ -59,6 +59,15 @@ entities:
   - entity: sensor.wohnzimmer_monstera_naechstes_giessen
   - entity: button.wohnzimmer_monstera_gegossen
 ```
+
+### Fotos
+
+Beim Hinzufügen oder Bearbeiten einer Pflanze kannst du ein Foto hochladen. Es wird auf höchstens 1024 Pixel Kantenlänge verkleinert und im Konfigurationsordner unter `pflanzenpflege/` gespeichert, ist also Teil deiner Sicherung. Nicht mehr genutzte Fotos werden beim Start gelöscht.
+
+- Jede Pflanze mit Foto bekommt eine Bild-Entität "Foto". Sie wird über kurzlebige Token-Adressen ausgeliefert, es gibt keine dauerhaft öffentliche URL.
+- **Dashboard:** Die Karte "Bild-Entität" (`picture-entity`) oder eine Kachel mit der Bild-Entität zeigt das Foto.
+- **Push:** Die Nachricht eines Raums enthält das Foto der ersten fälligen Pflanze mit Foto. Die Companion-App muss dafür Home Assistant erreichen.
+- Die Todo-Liste kann technisch keine Bilder zeigen.
 
 ### Artdaten über OpenPlantbook (optional)
 

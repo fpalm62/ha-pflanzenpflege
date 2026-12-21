@@ -4,6 +4,16 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.9.0] - 2026-12-21
+
+### Hinzugefügt
+- Foto pro Pflanze (Upload beim Hinzufügen und Bearbeiten, Entfernen beim Bearbeiten), verkleinert gespeichert
+- Bild-Entität "Foto" pro Pflanze für Dashboards
+- Foto der ersten fälligen Pflanze eines Raums in der Push-Nachricht
+
+### Geändert
+- Die Integration benötigt jetzt die Komponente `file_upload` (für den Foto-Upload)
+
 ## [0.8.0] - 2026-12-21
 
 ### Geändert
