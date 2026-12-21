@@ -1,0 +1,35 @@
+# Changelog
+
+Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
+
+Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
+
+## [0.4.0] - 2026-12-21
+
+### Hinzugefügt
+- Optionale Anbindung an OpenPlantbook mit eigenen Zugangsdaten (Optionen der Integration, Prüfung beim Speichern)
+- Artsuche beim Hinzufügen einer Pflanze, Wasserbedarf wird vorgeschlagen
+- Attribut `species_hints` an den Gieß-Sensoren bei Abweichung von Temperatur, Luftfeuchte oder Licht
+- Attribut `species_care` mit Pflegetexten der Art
+- Lokaler Cache der Artdaten (30 Tage)
+
+## [0.3.0] - 2026-12-21
+
+### Hinzugefügt
+- Pflanzen draußen mit Klima aus der Wetter-Entität
+- Regen zählt als Gießen (ab 5 mm in 24 Stunden) und eine Regenvorhersage verschiebt fällige Termine
+- Option "regengeschützt" pro Pflanze
+- Todo-Liste "Pflegeaufgaben", nach Raum sortiert, Abhaken trägt die Pflege ein
+- Blatt-Symbol und Button "Zu Home Assistant hinzufügen" im README
+
+## [0.2.0] - 2026-12-21
+
+### Hinzugefügt
+- Klimaabhängiges Gießintervall (Temperatur, Luftfeuchte, Topf, Material, Substrat, Drainage, Licht, Jahreszeit)
+- Feld "Wasserbedarf" und geglättetes Raumklima
+- Düngeintervall mit Saison (März bis September)
+
+## [0.1.0]
+
+### Hinzugefügt
+- Erste Fassung: Pflanzen als Unterkonfigurationen, Sensoren "Nächstes Gießen" und "Nächstes Düngen", Service `pflanzenpflege.log_care`, Historie

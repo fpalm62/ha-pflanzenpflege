@@ -13,4 +13,4 @@ Vor jedem Commit prüfen: `git diff --cached` auf solche Inhalte durchsehen.
 
 Lizenz: AGPL-3.0. Neue Abhängigkeiten müssen damit kompatibel sein.
 
-Versionierung: Semantic Versioning. Die Version in `custom_components/pflanzenpflege/manifest.json` entspricht dem Release-Tag (`v0.1.0`). Vor jedem Release Version erhöhen und Tests ausführen. Tag und GitHub-Release erstellt der Workflow `.github/workflows/release.yml` automatisch, sobald die Manifest-Version auf `main` steigt.
+Versionierung: Semantic Versioning. Die Version in `custom_components/pflanzenpflege/manifest.json` entspricht dem Release-Tag (`v0.1.0`). Vor jedem Release Version erhöhen, Tests ausführen und in `CHANGELOG.md` einen Abschnitt `## [x.y.z] - Datum` anlegen (wird vom Workflow als Versionshinweise übernommen). Tag und GitHub-Release erstellt der Workflow `.github/workflows/release.yml` automatisch, sobald die Manifest-Version auf `main` steigt.
