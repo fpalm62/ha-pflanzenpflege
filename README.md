@@ -13,7 +13,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.4.0). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.5.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
@@ -23,6 +23,7 @@ Aktuell vorhanden:
 - Pflanzen draußen: Klima aus der Wetter-Entität, Regen siehe unten
 - Service `pflanzenpflege.log_care` zum Eintragen von Pflegeaktionen
 - Historie im Home-Assistant-Speicher
+- Tägliche Push-Erinnerung pro Raum mit Aktionsbuttons, Buttons "Gegossen" und "Gedüngt" pro Pflanze, siehe unten
 - Optional: Artdaten aus OpenPlantbook (Artsuche, Wasserbedarf-Vorschlag, Hinweise, Pflegetexte), siehe unten
 
 ### Gießintervall
@@ -43,6 +44,21 @@ Aktuell vorhanden:
 - **Regengeschützte** (überdachte) Pflanzen ignorieren Regen und Vorhersage.
 
 Alle Zahlen sind Startannahmen aus Faustregeln und nicht wissenschaftlich geprüft. Die Sensoren zeigen die verwendeten Faktoren als Attribute.
+
+### Erinnerungen und Dashboard
+
+- **Push:** In den Optionen wählst du einen oder mehrere `notify`-Dienste (Companion-App) und die Uhrzeit (Standard 08:00). Zur Uhrzeit kommt pro Raum mit fälligen Pflanzen eine Nachricht mit den Buttons "Alle gegossen", "Alle gedüngt" und "Später". "Später" schickt dieselbe Nachricht des Raums nach 3 Stunden erneut (nicht über einen Neustart hinaus). Die App erlaubt nur wenige Buttons pro Nachricht, einzelne Pflanzen hakst du in der Todo-Liste oder per Button ab.
+- **Sofort senden:** Service `pflanzenpflege.send_reminders`.
+- **Buttons:** Pro Pflanze gibt es die Entitäten "Gegossen" und "Gedüngt". Ein Druck trägt die Pflege ein.
+- **Dashboard:** Mit Standardkarten, eine Karte pro Raum (Namen sind Beispiele):
+
+```yaml
+type: entities
+title: Wohnzimmer
+entities:
+  - entity: sensor.wohnzimmer_monstera_naechstes_giessen
+  - entity: button.wohnzimmer_monstera_gegossen
+```
 
 ### Artdaten über OpenPlantbook (optional)
 

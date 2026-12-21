@@ -4,6 +4,14 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.5.0] - 2026-12-21
+
+### Hinzugefügt
+- Tägliche Push-Erinnerung pro Raum (Companion-App) mit Buttons "Alle gegossen", "Alle gedüngt" und "Später"
+- Optionen: Benachrichtigungsdienste und Uhrzeit der Erinnerung
+- Service `pflanzenpflege.send_reminders`
+- Buttons "Gegossen" und "Gedüngt" pro Pflanze für Dashboards
+
 ## [0.4.0] - 2026-12-21
 
 ### Hinzugefügt

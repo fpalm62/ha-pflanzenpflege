@@ -92,6 +92,14 @@
       "care_tasks": {
         "name": "Care tasks"
       }
+    },
+    "button": {
+      "watered": {
+        "name": "Watered"
+      },
+      "fertilized": {
+        "name": "Fertilized"
+      }
     }
   },
   "selector": {
@@ -165,6 +173,10 @@
           "description": "Optional note."
         }
       }
+    },
+    "send_reminders": {
+      "name": "Send reminders",
+      "description": "Sends the daily reminder messages now."
     }
   },
   "options": {
@@ -175,7 +187,9 @@
           "default_weather_entity": "Default weather (outdoor)",
           "default_precipitation_entity": "Default rain sensor mm/h (outdoor)",
           "plantbook_client_id": "OpenPlantbook client ID (optional)",
-          "plantbook_client_secret": "OpenPlantbook client secret (optional)"
+          "plantbook_client_secret": "OpenPlantbook client secret (optional)",
+          "notify_services": "Notify services for reminders",
+          "notify_time": "Time of the daily reminder"
         },
         "data_description": {
           "plantbook_client_id": "You create the credentials yourself at open.plantbook.io. They are stored only in Home Assistant. Check OpenPlantbook's terms of use first."

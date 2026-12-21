@@ -7,18 +7,20 @@ from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 
 from .climate import ClimateTracker
 from .history import HistoryStore
-from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET
+from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET, DOMAIN
 from .manager import PlantCareManager
+from .notifier import Notifier
 from .plantbook import PlantbookCache, PlantbookClient
 from .rain import RainTracker
 from .weather import WeatherWatcher
 
-PLATFORMS = [Platform.SENSOR, Platform.TODO]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.TODO]
 
 
 @dataclass
@@ -30,9 +32,21 @@ class PlantCareData:
     rain: RainTracker
     manager: PlantCareManager
     plantbook: PlantbookCache
+    notifier: Notifier
 
 
 type PlantCareConfigEntry = ConfigEntry[PlantCareData]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the reminder service."""
+
+    async def _send_reminders(call: ServiceCall) -> None:
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            await entry.runtime_data.notifier.async_send_all()
+
+    hass.services.async_register(DOMAIN, "send_reminders", _send_reminders)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) -> bool:
@@ -54,9 +68,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
         hass, entry, history, climate, rain, WeatherWatcher(hass), plantbook
     )
     await plantbook.async_prune(manager.plantbook_pids())
+    notifier = Notifier(hass, entry, manager)
     entry.runtime_data = PlantCareData(
-        history=history, climate=climate, rain=rain, manager=manager, plantbook=plantbook
+        history=history,
+        climate=climate,
+        rain=rain,
+        manager=manager,
+        plantbook=plantbook,
+        notifier=notifier,
     )
+    notifier.async_start()
 
     entry.async_on_unload(climate.async_track(manager.tracked_climate_keys(), lambda: None))
     entry.async_on_unload(rain.async_track(manager.tracked_rain_entities(), lambda: None))

@@ -19,3 +19,5 @@ log_care:
       required: false
       selector:
         text:
+
+send_reminders:

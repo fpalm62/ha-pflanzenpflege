@@ -12,11 +12,22 @@
       "care_tasks": {
         "default": "mdi:leaf"
       }
+    },
+    "button": {
+      "watered": {
+        "default": "mdi:watering-can"
+      },
+      "fertilized": {
+        "default": "mdi:sprout"
+      }
     }
   },
   "services": {
     "log_care": {
       "service": "mdi:leaf"
+    },
+    "send_reminders": {
+      "service": "mdi:bell-ring"
     }
   }
 }

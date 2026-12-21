@@ -92,6 +92,14 @@
       "care_tasks": {
         "name": "Pflegeaufgaben"
       }
+    },
+    "button": {
+      "watered": {
+        "name": "Gegossen"
+      },
+      "fertilized": {
+        "name": "Gedüngt"
+      }
     }
   },
   "selector": {
@@ -165,6 +173,10 @@
           "description": "Optionale Notiz."
         }
       }
+    },
+    "send_reminders": {
+      "name": "Erinnerungen senden",
+      "description": "Sendet die Erinnerungen pro Raum sofort."
     }
   },
   "options": {
@@ -175,7 +187,9 @@
           "default_weather_entity": "Standard-Wetter (draußen)",
           "default_precipitation_entity": "Standard-Regensensor mm/h (draußen)",
           "plantbook_client_id": "OpenPlantbook Client-ID (optional)",
-          "plantbook_client_secret": "OpenPlantbook Client-Secret (optional)"
+          "plantbook_client_secret": "OpenPlantbook Client-Secret (optional)",
+          "notify_services": "Benachrichtigungsdienste für Erinnerungen",
+          "notify_time": "Uhrzeit der täglichen Erinnerung"
         },
         "data_description": {
           "plantbook_client_id": "Zugangsdaten erzeugst du selbst auf open.plantbook.io. Sie werden nur in Home Assistant gespeichert. Prüfe vorher die Nutzungsbedingungen von OpenPlantbook."

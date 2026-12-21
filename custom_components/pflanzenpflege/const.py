@@ -61,3 +61,9 @@ RAIN_PROBABILITY_THRESHOLD = 60
 RAINING_SENSOR_STATES = {"raining", "rain", "on", "wet"}
 
 SIGNAL_UPDATED = f"{DOMAIN}_updated"
+
+CONF_NOTIFY_SERVICES = "notify_services"
+CONF_NOTIFY_TIME = "notify_time"
+DEFAULT_NOTIFY_TIME = "08:00:00"
+SNOOZE_HOURS = 3
+NO_ROOM_KEY = "none"

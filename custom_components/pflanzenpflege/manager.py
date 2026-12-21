@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
@@ -24,6 +25,7 @@ from .const import (
     EVENT_FERTILIZED,
     EVENT_RAIN,
     EVENT_WATERED,
+    NO_ROOM_KEY,
     PLACEMENT_OUTDOOR,
     RAIN_WATERING_MM_24H,
     SIGNAL_UPDATED,
@@ -204,6 +206,27 @@ class PlantCareManager:
             if postponed:
                 attrs["original_due"] = original_due.isoformat()
         return CareStatus(due=due, result=result, attributes=attrs)
+
+    def room_name(self, plant: Plant) -> str:
+        """Display name of the room of a plant."""
+        if plant.area_id:
+            area = ar.async_get(self.hass).async_get_area(plant.area_id)
+            if area is not None:
+                return area.name
+        return "Ohne Raum" if self.hass.config.language.startswith("de") else "No room"
+
+    def due_by_room(self) -> dict[str, tuple[str, list[tuple[Plant, str]]]]:
+        """Plants with due care (today or overdue), grouped by room key."""
+        today = dt_util.now().date()
+        rooms: dict[str, tuple[str, list[tuple[Plant, str]]]] = {}
+        for plant in sorted(self.plants(), key=lambda p: p.name.casefold()):
+            for kind in (KIND_WATERING, KIND_FERTILIZING):
+                due = self.status(plant, kind).due
+                if dt_util.as_local(due).date() > today:
+                    continue
+                key = plant.area_id or NO_ROOM_KEY
+                rooms.setdefault(key, (self.room_name(plant), []))[1].append((plant, kind))
+        return dict(sorted(rooms.items(), key=lambda kv: kv[1][0].casefold()))
 
     # --- actions ----------------------------------------------------------
     def notify(self) -> None:

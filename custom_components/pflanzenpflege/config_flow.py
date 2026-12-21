@@ -38,6 +38,8 @@ from .const import (
     CONF_WEATHER_ENTITY,
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
+    CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_TIME,
     CONF_PLANTBOOK_ID,
     CONF_PLANTBOOK_PID,
     CONF_PLANTBOOK_SECRET,
@@ -48,6 +50,7 @@ from .const import (
     CONF_HUMIDITY_ENTITY,
     CONF_TOXICITY,
     CONF_WATER_NEED,
+    DEFAULT_NOTIFY_TIME,
     DOMAIN,
     LIGHT_LEVELS,
     PLACEMENTS,
@@ -200,6 +203,29 @@ class PlantCareOptionsFlow(OptionsFlow):
                             domain="sensor", device_class="precipitation_intensity"
                         )
                     ),
+                ),
+                opt(
+                    CONF_NOTIFY_SERVICES,
+                    selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=sorted(
+                                name
+                                for name in self.hass.services.async_services_for_domain("notify")
+                                if name not in ("send_message", "persistent_notification")
+                            ),
+                            multiple=True,
+                            mode=selector.SelectSelectorMode.DROPDOWN,
+                        )
+                    ),
+                ),
+                (
+                    vol.Optional(
+                        CONF_NOTIFY_TIME,
+                        description={
+                            "suggested_value": current.get(CONF_NOTIFY_TIME, DEFAULT_NOTIFY_TIME)
+                        },
+                    ),
+                    selector.TimeSelector(),
                 ),
                 opt(CONF_PLANTBOOK_ID, selector.TextSelector()),
                 opt(

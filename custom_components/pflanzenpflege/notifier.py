@@ -1,0 +1,176 @@
+"""Daily push reminders per room with action buttons (Home Assistant Companion app)."""
+
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_TIME,
+    DEFAULT_NOTIFY_TIME,
+    EVENT_FERTILIZED,
+    EVENT_WATERED,
+    SNOOZE_HOURS,
+)
+from .manager import KIND_FERTILIZING, KIND_WATERING, PlantCareManager
+
+_LOGGER = logging.getLogger(__name__)
+
+ACTION_EVENT = "mobile_app_notification_action"
+PREFIX = "PFLANZENPFLEGE"
+ACT_WATER = "WATER"
+ACT_FERTILIZE = "FERTILIZE"
+ACT_SNOOZE = "SNOOZE"
+
+TEXT = {
+    "de": {
+        KIND_WATERING: "gießen",
+        KIND_FERTILIZING: "düngen",
+        "title": "Pflanzen: {room}",
+        "water": "Alle gegossen",
+        "fertilize": "Alle gedüngt",
+        "snooze": "Später",
+    },
+    "en": {
+        KIND_WATERING: "water",
+        KIND_FERTILIZING: "fertilize",
+        "title": "Plants: {room}",
+        "water": "All watered",
+        "fertilize": "All fertilized",
+        "snooze": "Later",
+    },
+}
+
+
+def _tag(room_key: str) -> str:
+    return f"pflanzenpflege_{room_key}"
+
+
+class Notifier:
+    """Sends one notification per room with due plants and handles the buttons."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, manager: PlantCareManager) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.manager = manager
+        self._snoozes: dict[str, Any] = {}
+
+    def services(self) -> list[str]:
+        """Selected notify services (names without the domain)."""
+        return list(self.entry.options.get(CONF_NOTIFY_SERVICES) or [])
+
+    def _text(self) -> dict[str, str]:
+        return TEXT["de"] if self.hass.config.language.startswith("de") else TEXT["en"]
+
+    @callback
+    def async_start(self) -> None:
+        """Schedule the daily message and listen to button presses."""
+        at = dt_util.parse_time(self.entry.options.get(CONF_NOTIFY_TIME) or DEFAULT_NOTIFY_TIME)
+        if at is None:
+            at = dt_util.parse_time(DEFAULT_NOTIFY_TIME)
+        self.entry.async_on_unload(
+            async_track_time_change(self.hass, self._daily, at.hour, at.minute, 0)
+        )
+        self.entry.async_on_unload(self.hass.bus.async_listen(ACTION_EVENT, self._on_action))
+        self.entry.async_on_unload(self._cancel_snoozes)
+
+    @callback
+    def _cancel_snoozes(self) -> None:
+        for cancel in self._snoozes.values():
+            cancel()
+        self._snoozes.clear()
+
+    @callback
+    def _daily(self, _now: Any) -> None:
+        self.entry.async_create_background_task(
+            self.hass, self.async_send_all(), "pflanzenpflege_daily_push"
+        )
+
+    async def async_send_all(self) -> int:
+        """Send a notification for every room with due plants. Returns the room count."""
+        rooms = self.manager.due_by_room()
+        for key in rooms:
+            await self.async_send_room(key)
+        return len(rooms)
+
+    async def async_send_room(self, room_key: str) -> None:
+        """Send the notification of one room."""
+        rooms = self.manager.due_by_room()
+        if room_key not in rooms or not self.services():
+            return
+        room, items = rooms[room_key]
+        text = self._text()
+        by_plant: dict[str, list[str]] = {}
+        for plant, kind in items:
+            by_plant.setdefault(plant.name, []).append(text[kind])
+        message = "\n".join(f"{name}: {', '.join(kinds)}" for name, kinds in by_plant.items())
+        actions: list[dict[str, str]] = []
+        if any(kind == KIND_WATERING for _, kind in items):
+            actions.append({"action": f"{PREFIX}|{ACT_WATER}|{room_key}", "title": text["water"]})
+        if any(kind == KIND_FERTILIZING for _, kind in items):
+            actions.append(
+                {"action": f"{PREFIX}|{ACT_FERTILIZE}|{room_key}", "title": text["fertilize"]}
+            )
+        actions.append({"action": f"{PREFIX}|{ACT_SNOOZE}|{room_key}", "title": text["snooze"]})
+        payload = {
+            "title": text["title"].format(room=room),
+            "message": message,
+            "data": {"tag": _tag(room_key), "actions": actions},
+        }
+        await self._notify(payload)
+
+    async def _notify(self, payload: dict[str, Any]) -> None:
+        for service in self.services():
+            try:
+                await self.hass.services.async_call("notify", service, payload, blocking=True)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Notification via notify.%s failed: %s", service, err)
+
+    async def _clear(self, room_key: str) -> None:
+        await self._notify({"message": "clear_notification", "data": {"tag": _tag(room_key)}})
+
+    async def _on_action(self, event: Event) -> None:
+        """Handle a button press."""
+        parts = str(event.data.get("action", "")).split("|")
+        if len(parts) != 3 or parts[0] != PREFIX:
+            return
+        _, action, room_key = parts
+        if action == ACT_SNOOZE:
+            self._snooze(room_key)
+            await self._clear(room_key)
+            return
+        kind, event_type = {
+            ACT_WATER: (KIND_WATERING, EVENT_WATERED),
+            ACT_FERTILIZE: (KIND_FERTILIZING, EVENT_FERTILIZED),
+        }.get(action, (None, None))
+        if kind is None:
+            return
+        rooms = self.manager.due_by_room()
+        if room_key in rooms:
+            for plant, due_kind in rooms[room_key][1]:
+                if due_kind == kind:
+                    await self.manager.history.async_add(plant.plant_id, event_type, note="push")
+            self.manager.notify()
+        await self._clear(room_key)
+
+    def _snooze(self, room_key: str) -> None:
+        if (cancel := self._snoozes.pop(room_key, None)) is not None:
+            cancel()
+
+        @callback
+        def _again(_now: Any) -> None:
+            self._snoozes.pop(room_key, None)
+            self.entry.async_create_background_task(
+                self.hass, self.async_send_room(room_key), "pflanzenpflege_snooze"
+            )
+
+        self._snoozes[room_key] = async_call_later(
+            self.hass, timedelta(hours=SNOOZE_HOURS), _again
+        )

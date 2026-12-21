@@ -1,0 +1,50 @@
+"""Buttons to log watering and fertilizing, usable from dashboards."""
+
+from __future__ import annotations
+
+from homeassistant.components.button import ButtonEntity
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import PlantCareConfigEntry
+from .const import DOMAIN, EVENT_FERTILIZED, EVENT_WATERED
+from .manager import PlantCareManager
+from .model import Plant
+
+PARALLEL_UPDATES = 0
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PlantCareConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Create a watered and a fertilized button per plant."""
+    manager = entry.runtime_data.manager
+    for plant in manager.plants():
+        async_add_entities(
+            [
+                PlantCareButton(manager, plant, "watered", EVENT_WATERED),
+                PlantCareButton(manager, plant, "fertilized", EVENT_FERTILIZED),
+            ],
+            config_subentry_id=plant.plant_id,
+        )
+
+
+class PlantCareButton(ButtonEntity):
+    """Logs a care action for a plant when pressed."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, manager: PlantCareManager, plant: Plant, key: str, event: str) -> None:
+        self._manager = manager
+        self._plant = plant
+        self._event = event
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{plant.plant_id}_button_{key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, plant.plant_id)})
+
+    async def async_press(self) -> None:
+        """Log the action."""
+        await self._manager.async_log(self._plant.plant_id, self._event, note="button")
