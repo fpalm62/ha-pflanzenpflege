@@ -31,6 +31,7 @@ EVENT_FERTILIZED = "fertilized"
 EVENT_REPOTTED = "repotted"
 EVENT_PEST_TREATED = "pest_treated"
 EVENT_CHECKED = "checked"
+EVENT_RAIN = "rain"  # logged automatically, not offered in the service
 EVENT_TYPES = [
     EVENT_WATERED,
     EVENT_FERTILIZED,
@@ -39,4 +40,21 @@ EVENT_TYPES = [
     EVENT_CHECKED,
 ]
 
-SIGNAL_PLANT_UPDATED = f"{DOMAIN}_plant_updated_{{}}"
+CONF_PLACEMENT = "placement"
+CONF_RAIN_PROTECTED = "rain_protected"
+CONF_WEATHER_ENTITY = "weather_entity"
+CONF_PRECIP_ENTITY = "precipitation_entity"
+CONF_DEFAULT_WEATHER = "default_weather_entity"
+CONF_DEFAULT_PRECIP = "default_precipitation_entity"
+RAIN_WATERING_MM_24H = 5.0
+
+PLACEMENT_INDOOR = "indoor"
+PLACEMENT_OUTDOOR = "outdoor"
+PLACEMENTS = [PLACEMENT_INDOOR, PLACEMENT_OUTDOOR]
+
+RAINY_CONDITIONS = {"rainy", "pouring", "lightning-rainy", "snowy-rainy", "hail"}
+RAIN_MM_THRESHOLD = 0.5
+RAIN_PROBABILITY_THRESHOLD = 60
+RAINING_SENSOR_STATES = {"raining", "rain", "on", "wet"}
+
+SIGNAL_UPDATED = f"{DOMAIN}_updated"

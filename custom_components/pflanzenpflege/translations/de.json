@@ -27,7 +27,11 @@
             "toxicity": "Giftigkeit",
             "water_need": "Wasserbedarf",
             "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
-            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)"
+            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)",
+            "placement": "Standort",
+            "rain_protected": "Regengeschützt (überdacht)",
+            "weather_entity": "Wetter (optional, nur draußen)",
+            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
           }
         },
         "reconfigure": {
@@ -46,7 +50,11 @@
             "toxicity": "Giftigkeit",
             "water_need": "Wasserbedarf",
             "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
-            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)"
+            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)",
+            "placement": "Standort",
+            "rain_protected": "Regengeschützt (überdacht)",
+            "weather_entity": "Wetter (optional, nur draußen)",
+            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)"
           }
         }
       },
@@ -62,6 +70,11 @@
       },
       "next_fertilizing": {
         "name": "Nächstes Düngen"
+      }
+    },
+    "todo": {
+      "care_tasks": {
+        "name": "Pflegeaufgaben"
       }
     }
   },
@@ -114,6 +127,12 @@
         "moderate": "Mäßig",
         "wet": "Feucht"
       }
+    },
+    "placement": {
+      "options": {
+        "indoor": "Drinnen",
+        "outdoor": "Draußen"
+      }
     }
   },
   "services": {
@@ -128,6 +147,17 @@
         "note": {
           "name": "Notiz",
           "description": "Optionale Notiz."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Standardwerte für Pflanzen draußen",
+        "data": {
+          "default_weather_entity": "Standard-Wetter",
+          "default_precipitation_entity": "Standard-Regensensor (mm/h)"
         }
       }
     }

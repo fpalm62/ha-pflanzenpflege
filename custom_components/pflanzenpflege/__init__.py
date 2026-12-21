@@ -1,19 +1,22 @@
-"""Pflanzenpflege: watering and fertilizing hints based on room climate."""
+"""Pflanzenpflege: watering and fertilizing hints based on climate and rain."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
 
-from .climate import ClimateTracker, resolve_sources
-from .const import SUBENTRY_PLANT
+from .climate import ClimateTracker
 from .history import HistoryStore
-from .model import Plant
+from .manager import PlantCareManager
+from .rain import RainTracker
+from .weather import WeatherWatcher
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.TODO]
 
 
 @dataclass
@@ -22,6 +25,8 @@ class PlantCareData:
 
     history: HistoryStore
     climate: ClimateTracker
+    rain: RainTracker
+    manager: PlantCareManager
 
 
 type PlantCareConfigEntry = ConfigEntry[PlantCareData]
@@ -34,25 +39,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
     await history.async_prune(set(entry.subentries))
     climate = ClimateTracker(hass)
     await climate.async_load()
-    entry.runtime_data = PlantCareData(history=history, climate=climate)
+    rain = RainTracker(hass)
+    await rain.async_load()
+    manager = PlantCareManager(hass, entry, history, climate, rain, WeatherWatcher(hass))
+    entry.runtime_data = PlantCareData(history=history, climate=climate, rain=rain, manager=manager)
 
-    sensor_ids: set[str] = set()
-    for subentry_id, subentry in entry.subentries.items():
-        if subentry.subentry_type != SUBENTRY_PLANT:
-            continue
-        plant = Plant.from_subentry(subentry_id, subentry.title, dict(subentry.data))
-        temp, hum, _ = resolve_sources(hass, plant)
-        sensor_ids.update(e for e in (temp, hum) if e)
-    # on_change is a no-op here: sensors refresh themselves hourly and on care events
-    entry.async_on_unload(climate.async_track(sensor_ids, lambda: None))
+    entry.async_on_unload(climate.async_track(manager.tracked_climate_keys(), lambda: None))
+    entry.async_on_unload(rain.async_track(manager.tracked_rain_entities(), lambda: None))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    async def _tick(_now: datetime | None = None) -> None:
+        await manager.async_tick()
+
+    @callback
+    def _schedule_tick(_now: datetime) -> None:
+        entry.async_create_background_task(hass, _tick(), "pflanzenpflege_tick")
+
+    entry.async_on_unload(async_track_time_interval(hass, _schedule_tick, timedelta(hours=1)))
+    entry.async_create_background_task(hass, _tick(), "pflanzenpflege_first_tick")
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
     return True
 
 
 async def _async_reload_on_change(hass: HomeAssistant, entry: PlantCareConfigEntry) -> None:
-    """Reload when plants (subentries) are added, changed or removed."""
+    """Reload when plants (subentries) or options change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 

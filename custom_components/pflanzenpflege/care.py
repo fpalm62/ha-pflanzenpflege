@@ -132,3 +132,21 @@ def next_fertilizing(plant: Plant, last: datetime) -> datetime:
         return candidate
     year = candidate.year + 1 if candidate.month >= 10 else candidate.year
     return candidate.replace(year=year, month=3, day=1, hour=8, minute=0, second=0, microsecond=0)
+
+
+MAX_RAIN_POSTPONE_DAYS = 2.0
+
+
+def apply_rain_postponement(
+    due: datetime, now: datetime, rain_expected: bool
+) -> tuple[datetime, bool]:
+    """Postpone a due watering while rain is expected.
+
+    Only if the watering is due within 24 hours. The total delay is capped so
+    that a long rainy period cannot postpone watering forever.
+    """
+    cap = due + timedelta(days=MAX_RAIN_POSTPONE_DAYS)
+    if not rain_expected or due > now + timedelta(hours=24) or cap <= now:
+        return due, False
+    postponed = min(max(due, now) + timedelta(days=1), cap)
+    return (postponed, True) if postponed > due else (due, False)

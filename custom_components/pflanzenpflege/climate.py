@@ -23,11 +23,13 @@ SAVE_DELAY_SECONDS = 600
 
 
 def resolve_sources(
-    hass: HomeAssistant, plant: Plant
+    hass: HomeAssistant, plant: Plant, weather_entity: str | None = None
 ) -> tuple[str | None, str | None, str]:
-    """Return (temperature entity, humidity entity, source).
+    """Return (temperature key, humidity key, source).
 
-    A sensor chosen on the plant wins; otherwise the sensors of its area are used.
+    Keys are entity ids, or "entity_id#attribute" for weather attributes.
+    Order: sensors chosen on the plant, then sensors of its area, then (outdoor
+    plants only) the weather entity.
     """
     temp = plant.temperature_entity
     hum = plant.humidity_entity
@@ -43,6 +45,13 @@ def resolve_sources(
                 hum = area_hum
             if source == "none" and (temp or hum):
                 source = "area"
+    if plant.placement == "outdoor" and weather_entity and (temp is None or hum is None):
+        if temp is None:
+            temp = f"{weather_entity}#temperature"
+        if hum is None:
+            hum = f"{weather_entity}#humidity"
+        if source == "none":
+            source = "weather"
     return temp, hum, source
 
 
@@ -78,7 +87,7 @@ class ClimateTracker:
         """Return the smoothed reading for a pair of entities."""
         return ClimateReading(self.value(temp_entity), self.value(hum_entity))
 
-    def _update(self, entity_id: str, raw: str | None) -> None:
+    def _update(self, entity_id: str, raw: Any) -> None:
         try:
             new = float(raw) if raw is not None else None
         except (TypeError, ValueError):
@@ -99,21 +108,32 @@ class ClimateTracker:
 
     @callback
     def async_track(
-        self, entity_ids: set[str], on_change: Callable[[], None]
+        self, keys: set[str], on_change: Callable[[], None]
     ) -> Callable[[], None]:
-        """Start tracking entities; returns an unsubscribe function."""
-        for entity_id in entity_ids:
-            state = self._hass.states.get(entity_id)
+        """Start tracking keys ("entity" or "entity#attribute"); returns unsubscribe."""
+
+        def _raw(state: Any, key: str) -> Any:
+            if "#" in key:
+                return state.attributes.get(key.split("#", 1)[1])
+            return state.state
+
+        for key in keys:
+            state = self._hass.states.get(key.split("#", 1)[0])
             if state is not None:
-                self._update(entity_id, state.state)
+                self._update(key, _raw(state, key))
 
         @callback
         def _changed(event: Event[EventStateChangedData]) -> None:
             new_state = event.data["new_state"]
-            if new_state is not None:
-                self._update(event.data["entity_id"], new_state.state)
-                on_change()
+            if new_state is None:
+                return
+            entity_id = event.data["entity_id"]
+            for key in keys:
+                if key.split("#", 1)[0] == entity_id:
+                    self._update(key, _raw(new_state, key))
+            on_change()
 
-        if not entity_ids:
+        bases = {key.split("#", 1)[0] for key in keys}
+        if not bases:
             return lambda: None
-        return async_track_state_change_event(self._hass, list(entity_ids), _changed)
+        return async_track_state_change_event(self._hass, list(bases), _changed)

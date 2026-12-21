@@ -12,6 +12,10 @@ from .const import (
     CONF_DRAINAGE,
     CONF_LIGHT,
     CONF_ORIGIN,
+    CONF_PLACEMENT,
+    CONF_PRECIP_ENTITY,
+    CONF_RAIN_PROTECTED,
+    CONF_WEATHER_ENTITY,
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
     CONF_PURCHASE_DATE,
@@ -44,6 +48,10 @@ class Plant:
     water_need: str = "moderate"
     temperature_entity: str | None = None
     humidity_entity: str | None = None
+    placement: str = "indoor"
+    rain_protected: bool = False
+    weather_entity: str | None = None
+    precipitation_entity: str | None = None
 
     @classmethod
     def from_subentry(cls, plant_id: str, title: str, data: dict[str, Any]) -> Plant:
@@ -65,6 +73,10 @@ class Plant:
             water_need=data.get(CONF_WATER_NEED) or "moderate",
             temperature_entity=data.get(CONF_TEMP_ENTITY) or None,
             humidity_entity=data.get(CONF_HUMIDITY_ENTITY) or None,
+            placement=data.get(CONF_PLACEMENT) or "indoor",
+            rain_protected=bool(data.get(CONF_RAIN_PROTECTED, False)),
+            weather_entity=data.get(CONF_WEATHER_ENTITY) or None,
+            precipitation_entity=data.get(CONF_PRECIP_ENTITY) or None,
         )
 
 

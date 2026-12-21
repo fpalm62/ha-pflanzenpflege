@@ -1,8 +1,9 @@
 """Tests for the pure care logic."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from custom_components.pflanzenpflege.care import (
+    apply_rain_postponement,
     ClimateReading,
     fertilizing_interval,
     next_fertilizing,
@@ -80,3 +81,27 @@ def test_fertilizing_waits_for_march() -> None:
     nxt = next_fertilizing(_plant(), last)
     assert (nxt.year, nxt.month, nxt.day) == (2027, 3, 1)
     assert fertilizing_interval(_plant(light="low")) == 36.4
+
+
+NOW = datetime(2026, 6, 1, 12, tzinfo=timezone.utc)
+
+
+def test_rain_postpones_due_watering_by_one_day() -> None:
+    due = NOW + timedelta(hours=2)
+    new, postponed = apply_rain_postponement(due, NOW, True)
+    assert postponed and new == due + timedelta(days=1)
+
+
+def test_no_postponement_without_rain_or_when_not_due_soon() -> None:
+    due = NOW + timedelta(hours=2)
+    assert apply_rain_postponement(due, NOW, False) == (due, False)
+    far = NOW + timedelta(days=3)
+    assert apply_rain_postponement(far, NOW, True) == (far, False)
+
+
+def test_postponement_is_capped_at_two_days() -> None:
+    due = NOW - timedelta(days=1, hours=12)
+    new, postponed = apply_rain_postponement(due, NOW, True)
+    assert postponed and new == due + timedelta(days=2)
+    stale = NOW - timedelta(days=3)
+    assert apply_rain_postponement(stale, NOW, True) == (stale, False)

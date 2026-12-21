@@ -27,7 +27,11 @@
             "toxicity": "Toxicity",
             "water_need": "Water need",
             "temperature_entity": "Temperature sensor (optional, else area)",
-            "humidity_entity": "Humidity sensor (optional, else area)"
+            "humidity_entity": "Humidity sensor (optional, else area)",
+            "placement": "Placement",
+            "rain_protected": "Rain protected (covered)",
+            "weather_entity": "Weather (optional, outdoor only)",
+            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
           }
         },
         "reconfigure": {
@@ -46,7 +50,11 @@
             "toxicity": "Toxicity",
             "water_need": "Water need",
             "temperature_entity": "Temperature sensor (optional, else area)",
-            "humidity_entity": "Humidity sensor (optional, else area)"
+            "humidity_entity": "Humidity sensor (optional, else area)",
+            "placement": "Placement",
+            "rain_protected": "Rain protected (covered)",
+            "weather_entity": "Weather (optional, outdoor only)",
+            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)"
           }
         }
       },
@@ -62,6 +70,11 @@
       },
       "next_fertilizing": {
         "name": "Next fertilizing"
+      }
+    },
+    "todo": {
+      "care_tasks": {
+        "name": "Care tasks"
       }
     }
   },
@@ -114,6 +127,12 @@
         "moderate": "Moderate",
         "wet": "Wet"
       }
+    },
+    "placement": {
+      "options": {
+        "indoor": "Indoor",
+        "outdoor": "Outdoor"
+      }
     }
   },
   "services": {
@@ -128,6 +147,17 @@
         "note": {
           "name": "Note",
           "description": "Optional note."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Defaults for outdoor plants",
+        "data": {
+          "default_weather_entity": "Default weather",
+          "default_precipitation_entity": "Default rain sensor (mm/h)"
         }
       }
     }

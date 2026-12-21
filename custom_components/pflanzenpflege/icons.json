@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "sensor": {
+      "next_watering": {
+        "default": "mdi:water"
+      },
+      "next_fertilizing": {
+        "default": "mdi:leaf"
+      }
+    },
+    "todo": {
+      "care_tasks": {
+        "default": "mdi:leaf"
+      }
+    }
+  },
+  "services": {
+    "log_care": {
+      "service": "mdi:leaf"
+    }
+  }
+}

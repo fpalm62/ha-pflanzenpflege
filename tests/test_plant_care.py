@@ -45,7 +45,10 @@ async def test_plant_creates_sensors(hass: HomeAssistant) -> None:
     await _add_plant(hass, entry)
 
     ent_reg = er.async_get(hass)
-    entries = er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+    entries = [
+        e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        if e.domain == "sensor"
+    ]
     assert len(entries) == 2
     for e in entries:
         state = hass.states.get(e.entity_id)
@@ -82,7 +85,11 @@ async def test_remove_plant_removes_entities(hass: HomeAssistant) -> None:
     hass.config_entries.async_remove_subentry(entry, subentry_id)
     await hass.async_block_till_done()
     ent_reg = er.async_get(hass)
-    assert er.async_entries_for_config_entry(ent_reg, entry.entry_id) == []
+    sensors = [
+        e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        if e.domain == "sensor"
+    ]
+    assert sensors == []
 
 
 async def test_history_pruned_after_plant_removed(hass: HomeAssistant) -> None:
@@ -147,3 +154,151 @@ async def test_no_climate_data_is_flagged(hass: HomeAssistant) -> None:
     attrs = hass.states.get(water.entity_id).attributes
     assert attrs["note"] == "no_climate_data"
     assert attrs["climate_source"] == "none"
+
+
+async def _add(hass: HomeAssistant, entry: MockConfigEntry, data: dict) -> str:
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_PLANT), context={"source": "user"}
+    )
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], data)
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    return next(reversed(entry.subentries))
+
+
+async def _make_due(
+    hass: HomeAssistant, entry: MockConfigEntry, subentry_id: str, days_ago: int | None = None
+) -> None:
+    """Pretend the plant was created earlier so tasks are due."""
+    created = (
+        "2020-01-01"
+        if days_ago is None
+        else (dt_util.now().date() - timedelta(days=days_ago)).isoformat()
+    )
+    sub = entry.subentries[subentry_id]
+    hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, "created_at": created})
+    await hass.async_block_till_done()
+
+
+def _sensor(hass: HomeAssistant, entry: MockConfigEntry, key: str, plant_name: str):
+    ent_reg = er.async_get(hass)
+    reg = next(
+        e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        if e.translation_key == key and plant_name.lower() in e.entity_id
+    )
+    return hass.states.get(reg.entity_id)
+
+
+async def test_outdoor_rain_forecast_postpones_watering(hass: HomeAssistant) -> None:
+    """Expected rain postpones a due watering of an unprotected outdoor plant."""
+    hass.states.async_set("weather.test", "rainy", {"temperature": 15, "humidity": 80})
+    entry = await _setup(hass)
+    sid = await _add(
+        hass, entry,
+        {"name": "Tomate", "area": "wohnzimmer", "water_need": "moderate",
+         "placement": "outdoor", "weather_entity": "weather.test", "drainage": True,
+         "rain_protected": False},
+    )
+    interval = _sensor(hass, entry, "next_watering", "tomate").attributes["interval_days"]
+    await _make_due(hass, entry, sid, days_ago=int(interval))
+    attrs = _sensor(hass, entry, "next_watering", "tomate").attributes
+    assert attrs["placement"] == "outdoor"
+    assert attrs["rain_expected"] is True
+    assert attrs["postponed_for_rain"] is True
+    assert attrs["climate_source"] == "weather"
+    assert attrs["smoothed_temperature_c"] == 15.0
+
+
+async def test_rain_protected_plant_ignores_rain(hass: HomeAssistant) -> None:
+    """Covered plants are not postponed."""
+    hass.states.async_set("weather.test", "rainy", {"temperature": 15, "humidity": 80})
+    entry = await _setup(hass)
+    sid = await _add(
+        hass, entry,
+        {"name": "Basilikum", "area": "wohnzimmer", "water_need": "moderate",
+         "placement": "outdoor", "weather_entity": "weather.test", "drainage": True,
+         "rain_protected": True},
+    )
+    interval = _sensor(hass, entry, "next_watering", "basilikum").attributes["interval_days"]
+    await _make_due(hass, entry, sid, days_ago=int(interval))
+    attrs = _sensor(hass, entry, "next_watering", "basilikum").attributes
+    assert attrs["rain_expected"] is False
+    assert attrs["postponed_for_rain"] is False
+
+
+async def test_enough_rain_counts_as_watering(hass: HomeAssistant) -> None:
+    """5 mm within 24 h are logged as rain watering and reset the interval."""
+    hass.states.async_set(
+        "sensor.rain_rate", "0",
+        {"unit_of_measurement": "mm/h", "device_class": "precipitation_intensity"},
+    )
+    entry = await _setup(hass)
+    sid = await _add(
+        hass, entry,
+        {"name": "Lavendel", "area": "wohnzimmer", "water_need": "dry", "placement": "outdoor",
+         "precipitation_entity": "sensor.rain_rate", "drainage": True, "rain_protected": False},
+    )
+    await _make_due(hass, entry, sid)
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    assert manager.status(plant, "watering").attributes["overdue"] is True
+
+    # inject 6 mm directly into the tracker
+    now = dt_util.utcnow()
+    manager.rain._data["sensor.rain_rate"] = {
+        "v": 0.0, "t": now.isoformat(), "events": [[now.isoformat(), 6.0]]
+    }
+    assert manager.rain.mm_24h("sensor.rain_rate") == 6.0
+    await manager.async_apply_rain()
+    assert manager.history.last(sid, "rain") is not None
+    status = manager.status(plant, "watering")
+    assert status.attributes["overdue"] is False
+    assert status.attributes["rain_mm_24h"] == 6.0
+    # a second run within 24 h does not add another event
+    await manager.async_apply_rain()
+    assert len([e for e in manager.history.events(sid) if e["type"] == "rain"]) == 1
+
+
+async def test_todo_sorted_by_room_and_completes(hass: HomeAssistant) -> None:
+    """The todo list sorts by room, then plant, and checking off logs care."""
+    from homeassistant.helpers import area_registry as ar
+
+    ar.async_get(hass).async_create("Buero")
+    ar.async_get(hass).async_create("Kueche")
+    entry = await _setup(hass)
+    ids = []
+    for name, area in (("Zimmerlinde", "kueche"), ("Aloe", "buero"), ("Efeu", "kueche")):
+        ids.append(
+            await _add(
+                hass, entry,
+                {"name": name, "area": area, "water_need": "moderate", "drainage": True},
+            )
+        )
+    for sid in ids:
+        await _make_due(hass, entry, sid)
+
+    todo = next(
+        e for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.domain == "todo"
+    )
+    resp = await hass.services.async_call(
+        "todo", "get_items", {"entity_id": todo.entity_id},
+        blocking=True, return_response=True,
+    )
+    summaries = [i["summary"] for i in resp[todo.entity_id]["items"]]
+    watering = [s for s in summaries if s.endswith("water")]
+    assert [s.split(":")[0] for s in watering] == ["Buero", "Kueche", "Kueche"]
+    assert [s for s in watering if s.startswith("Kueche")] == [
+        "Kueche: Efeu water", "Kueche: Zimmerlinde water"
+    ]
+
+    item = next(i for i in resp[todo.entity_id]["items"] if i["summary"] == "Buero: Aloe water")
+    await hass.services.async_call(
+        "todo", "update_item",
+        {"entity_id": todo.entity_id, "item": item["uid"], "status": "completed"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    manager = entry.runtime_data.manager
+    aloe = next(p for p in manager.plants() if p.name == "Aloe")
+    assert manager.history.last(aloe.plant_id, "watered") is not None

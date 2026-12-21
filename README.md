@@ -1,4 +1,11 @@
+<p align="center"><img src="assets/leaf.svg" width="96" alt="Blatt-Logo"></p>
+
 # Pflanzenpflege für Home Assistant
+
+[![Repository in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fpalm62&repository=ha-pflanzenpflege&category=integration)
+[![Integration zu Home Assistant hinzufügen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=pflanzenpflege)
+
+Der erste Button öffnet das Repository im Marketplace (HACS) deiner Home-Assistant-Instanz, der zweite startet die Einrichtung, sobald die Integration installiert ist. Beide benötigen einmalig die Adresse deiner Instanz auf [my.home-assistant.io](https://my.home-assistant.io).
 
 Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshinweise zu Zimmerpflanzen. Langfristiges Ziel: Hinweise, die Temperatur und Luftfeuchte des jeweiligen Raums berücksichtigen.
 
@@ -6,12 +13,14 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.2.0). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.3.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
-- Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Temperatur- und Feuchtesensoren)
+- Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
 - Zwei Sensoren pro Pflanze: "Nächstes Gießen" und "Nächstes Düngen"
 - Klimaabhängiges Gießintervall, siehe unten
+- Eine Todo-Liste "Pflegeaufgaben" mit allen fälligen Aufgaben, nach Raum und dann Pflanze sortiert. Abhaken trägt die Pflege ein.
+- Pflanzen draußen: Klima aus der Wetter-Entität, Regen siehe unten
 - Service `pflanzenpflege.log_care` zum Eintragen von Pflegeaktionen
 - Historie im Home-Assistant-Speicher
 
@@ -24,6 +33,13 @@ Aktuell vorhanden:
 - Luftfeuchte: Referenz 50 % (Faktor 0,85 bis 1,15)
 - Temperatur und Feuchte kommen aus dem Bereich der Pflanze oder aus eigenen Sensoren und werden über etwa sieben Tage geglättet. Ohne Sensor gilt der Faktor 1,0, die Entität zeigt dann `no_climate_data`.
 - Düngen: alle 28 Tage (Licht wirkt mit), nur von März bis September
+
+### Pflanzen draußen
+
+- Temperatur und Luftfeuchte kommen, falls kein Sensor gewählt ist, aus der Wetter-Entität (pro Pflanze wählbar, sonst der Standard aus den Optionen der Integration, sonst die erste gefundene).
+- **Regen zählt als Gießen:** Aus einem Regenintensitäts-Sensor (mm/h) wird die Regenmenge der letzten 24 Stunden aufsummiert. Ab 5 mm gilt die Pflanze als gegossen und das Intervall beginnt neu. Der Sensor ist pro Pflanze wählbar, sonst gilt der Standard aus den Optionen. Ein reiner Nass/Trocken-Sensor kennt keine Menge und reicht dafür nicht.
+- **Vorhersage verschiebt den Termin:** Wird in den nächsten 24 Stunden Regen erwartet (Wetterlage, Niederschlagsmenge ab 0,5 mm oder Wahrscheinlichkeit ab 60 %) oder regnet es laut Sensor gerade, wird ein fälliges Gießen um einen Tag verschoben, insgesamt höchstens zwei Tage.
+- **Regengeschützte** (überdachte) Pflanzen ignorieren Regen und Vorhersage.
 
 Alle Zahlen sind Startannahmen aus Faustregeln und nicht wissenschaftlich geprüft. Die Sensoren zeigen die verwendeten Faktoren als Attribute.
 

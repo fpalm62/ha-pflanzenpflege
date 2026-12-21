@@ -11,6 +11,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.core import callback
@@ -22,7 +23,13 @@ from .const import (
     CONF_CREATED_AT,
     CONF_DRAINAGE,
     CONF_LIGHT,
+    CONF_DEFAULT_PRECIP,
+    CONF_DEFAULT_WEATHER,
     CONF_ORIGIN,
+    CONF_PLACEMENT,
+    CONF_PRECIP_ENTITY,
+    CONF_RAIN_PROTECTED,
+    CONF_WEATHER_ENTITY,
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
     CONF_PURCHASE_DATE,
@@ -34,6 +41,7 @@ from .const import (
     CONF_WATER_NEED,
     DOMAIN,
     LIGHT_LEVELS,
+    PLACEMENTS,
     POT_MATERIALS,
     SUBENTRY_PLANT,
     SUBSTRATES,
@@ -75,6 +83,9 @@ def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Required(
                 CONF_AREA, description={"suggested_value": defaults.get(CONF_AREA)}
             ): selector.AreaSelector(),
+            vol.Required(
+                CONF_PLACEMENT, default=defaults.get(CONF_PLACEMENT, "indoor")
+            ): _select(PLACEMENTS, "placement"),
             opt(CONF_POT_DIAMETER): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=3, max=120, step=0.5, unit_of_measurement="cm",
@@ -96,6 +107,17 @@ def _plant_schema(defaults: dict[str, Any]) -> vol.Schema:
             opt(CONF_HUMIDITY_ENTITY): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
             ),
+            vol.Required(
+                CONF_RAIN_PROTECTED, default=defaults.get(CONF_RAIN_PROTECTED, False)
+            ): selector.BooleanSelector(),
+            opt(CONF_WEATHER_ENTITY): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="weather")
+            ),
+            opt(CONF_PRECIP_ENTITY): selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain="sensor", device_class="precipitation_intensity"
+                )
+            ),
         }
     )
 
@@ -111,6 +133,12 @@ class PlantCareConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title="Pflanzenpflege", data={})
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Options: default weather and rain sensor for outdoor plants."""
+        return PlantCareOptionsFlow()
+
     @classmethod
     @callback
     def async_get_supported_subentry_types(
@@ -118,6 +146,40 @@ class PlantCareConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Plants are added as subentries."""
         return {SUBENTRY_PLANT: PlantSubentryFlow}
+
+
+class PlantCareOptionsFlow(OptionsFlow):
+    """Defaults for outdoor plants."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Edit the defaults."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options
+
+        def opt(key: str, sel: selector.Selector) -> tuple[vol.Optional, selector.Selector]:
+            value = current.get(key)
+            if value:
+                return vol.Optional(key, description={"suggested_value": value}), sel
+            return vol.Optional(key), sel
+
+        fields = dict(
+            [
+                opt(
+                    CONF_DEFAULT_WEATHER,
+                    selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
+                ),
+                opt(
+                    CONF_DEFAULT_PRECIP,
+                    selector.EntitySelector(
+                        selector.EntitySelectorConfig(
+                            domain="sensor", device_class="precipitation_intensity"
+                        )
+                    ),
+                ),
+            ]
+        )
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
 
 
 class PlantSubentryFlow(ConfigSubentryFlow):
