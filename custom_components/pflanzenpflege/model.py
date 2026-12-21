@@ -19,6 +19,7 @@ from .const import (
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
     CONF_IMAGE_ID,
+    CONF_LAST_WATERED,
     CONF_PLANTBOOK_PID,
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
@@ -47,6 +48,7 @@ class Plant:
     origin: str | None = None
     toxicity: str | None = None
     created_at: date | None = None
+    last_watered: date | None = None
     water_need: str = "moderate"
     temperature_entity: str | None = None
     humidity_entity: str | None = None
@@ -74,6 +76,7 @@ class Plant:
             origin=data.get(CONF_ORIGIN) or None,
             toxicity=data.get(CONF_TOXICITY),
             created_at=_parse_date(data.get(CONF_CREATED_AT)),
+            last_watered=_parse_date(data.get(CONF_LAST_WATERED)),
             water_need=data.get(CONF_WATER_NEED) or "moderate",
             temperature_entity=data.get(CONF_TEMP_ENTITY) or None,
             humidity_entity=data.get(CONF_HUMIDITY_ENTITY) or None,

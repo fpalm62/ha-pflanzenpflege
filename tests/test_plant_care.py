@@ -302,3 +302,25 @@ async def test_todo_sorted_by_room_and_completes(hass: HomeAssistant) -> None:
     manager = entry.runtime_data.manager
     aloe = next(p for p in manager.plants() if p.name == "Aloe")
     assert manager.history.last(aloe.plant_id, "watered") is not None
+
+
+async def test_last_watered_sets_start_of_interval(hass: HomeAssistant) -> None:
+    """A given last-watered date makes a plant due; a future date is ignored."""
+    entry = await _setup(hass)
+    old = (dt_util.now().date() - timedelta(days=60)).isoformat()
+    await _add(
+        hass, entry,
+        {"name": "Alt", "area": "wohnzimmer", "water_need": "moderate",
+         "drainage": True, "last_watered": old},
+    )
+    due = _sensor(hass, entry, "next_watering", "alt")
+    assert dt_util.parse_datetime(due.state) < dt_util.utcnow()
+
+    future = (dt_util.now().date() + timedelta(days=30)).isoformat()
+    await _add(
+        hass, entry,
+        {"name": "Zukunft", "area": "wohnzimmer", "water_need": "moderate",
+         "drainage": True, "last_watered": future},
+    )
+    later = _sensor(hass, entry, "next_watering", "zukunft")
+    assert dt_util.parse_datetime(later.state) > dt_util.utcnow()

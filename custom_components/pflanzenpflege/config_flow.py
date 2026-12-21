@@ -42,6 +42,7 @@ from .const import (
     CONF_IMAGE_ID,
     CONF_IMAGE_REMOVE,
     CONF_IMAGE_UPLOAD,
+    CONF_LAST_WATERED,
     CONF_NOTIFY_FEEDBACK,
     CONF_NOTIFY_SERVICES,
     CONF_SUGGEST_TERMS,
@@ -127,6 +128,7 @@ def _plant_schema(defaults: dict[str, Any], reconfigure: bool = False) -> vol.Sc
                 CONF_DRAINAGE, default=defaults.get(CONF_DRAINAGE, True)
             ): selector.BooleanSelector(),
             opt(CONF_PURCHASE_DATE): selector.DateSelector(),
+            opt(CONF_LAST_WATERED): selector.DateSelector(),
             opt(CONF_ORIGIN): selector.TextSelector(),
             opt(CONF_TOXICITY): _select(TOXICITY_LEVELS, "toxicity"),
             opt(CONF_TEMP_ENTITY): selector.EntitySelector(

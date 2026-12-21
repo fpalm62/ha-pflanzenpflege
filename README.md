@@ -16,7 +16,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 Frühe Entwicklung (v0.11.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
-- Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
+- Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, zuletzt gegossen, Herkunft, Giftigkeit, optional eigene Sensoren)
 - Zwei Sensoren pro Pflanze: "Nächstes Gießen" und "Nächstes Düngen"
 - Klimaabhängiges Gießintervall, siehe unten
 - Eine Todo-Liste "Pflegeaufgaben" mit allen fälligen Aufgaben, nach Raum und dann Pflanze sortiert. Abhaken trägt die Pflege ein.

@@ -183,6 +183,8 @@ class PlantCareManager:
         if times:
             return max(times)
         start = plant.created_at or dt_util.now().date()
+        if kind == KIND_WATERING and plant.last_watered:
+            start = min(plant.last_watered, dt_util.now().date())
         return dt_util.start_of_local_day(start)
 
     def status(self, plant: Plant, kind: str) -> CareStatus:
