@@ -4,6 +4,11 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.8.0] - 2026-12-21
+
+### Geändert
+- Suchkarte: Vorauswahl beim Anklicken, sofortiger Filter beim Tippen, Vorschau der Artdaten vor dem Vormerken, Kennzeichnung bereits genutzter Arten, Vormerkung löschen, Tastatursteuerung
+
 ## [0.7.0] - 2026-12-21
 
 ### Hinzugefügt

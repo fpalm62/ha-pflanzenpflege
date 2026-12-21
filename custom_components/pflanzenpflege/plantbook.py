@@ -228,6 +228,17 @@ class PlantbookCache:
         """Remember a species chosen in the search card."""
         self._pending = (pid, name, dt_util.utcnow())
 
+    def peek_pending(self) -> tuple[str, str] | None:
+        """Return the chosen species without clearing it (30 minutes)."""
+        pending = self._pending
+        if pending is None or dt_util.utcnow() - pending[2] > timedelta(minutes=30):
+            return None
+        return pending[0], pending[1]
+
+    def clear_pending(self) -> None:
+        """Forget the chosen species."""
+        self._pending = None
+
     def pop_pending(self) -> tuple[str, str] | None:
         """Return and clear the chosen species if it is still fresh (30 minutes)."""
         pending, self._pending = self._pending, None
@@ -371,4 +382,24 @@ def care_texts(detail: dict[str, Any] | None) -> dict[str, str]:
         key: source[key].strip()
         for key in CARE_KEYS
         if isinstance(source.get(key), str) and source[key].strip()
+    }
+
+
+def _range(detail: dict[str, Any], low: str, high: str) -> list[float] | None:
+    lo, hi = _num(detail.get(low)), _num(detail.get(high))
+    return [lo, hi] if lo is not None and hi is not None else None
+
+
+def species_summary(detail: dict[str, Any] | None) -> dict[str, Any]:
+    """Compact, display-ready summary of a species for the search card."""
+    if not detail:
+        return {}
+    return {
+        "name": detail.get("display_pid") or detail.get("pid"),
+        "temperature_c": _range(detail, "min_temp", "max_temp"),
+        "humidity_pct": _range(detail, "min_env_humid", "max_env_humid"),
+        "soil_moisture_pct": _range(detail, "min_soil_moist", "max_soil_moist"),
+        "light_lux": _range(detail, "min_light_lux", "max_light_lux"),
+        "water_need": suggest_water_need(detail),
+        "care": care_texts(detail),
     }

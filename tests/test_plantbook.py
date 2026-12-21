@@ -263,3 +263,39 @@ async def test_request_budget_stops_requests(hass: HomeAssistant, aioclient_mock
         assert cache.take()
     with pytest.raises(PlantbookConnectionError):
         await cache.client.async_search("example")
+
+
+async def test_card_suggestions_detail_clear(hass: HomeAssistant, aioclient_mock, hass_ws_client):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(
+        f"{API_BASE}/plant/search",
+        json={"results": [{"pid": "example plant", "display_pid": "Example plant"}]},
+    )
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    entry = await _setup_entry(
+        hass, {"plantbook_client_id": "id", "plantbook_client_secret": "secret"}
+    )
+    ws = await hass_ws_client(hass)
+
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/suggestions"})
+    res = (await ws.receive_json())["result"]
+    assert res["suggestions"] == [{"pid": "example plant", "name": "Example plant"}]
+    assert res["used"] == [] and res["pending"] is None
+
+    await ws.send_json({"id": 2, "type": "pflanzenpflege/detail", "pid": "example plant"})
+    detail = (await ws.receive_json())["result"]
+    assert detail["temperature_c"] == [15, 28]
+    assert detail["water_need"] == "dry"
+    assert detail["care"] == {"watering": "Water when the top soil is dry."}
+
+    await ws.send_json(
+        {"id": 3, "type": "pflanzenpflege/select", "pid": "example plant", "name": "Example plant"}
+    )
+    await ws.receive_json()
+    await ws.send_json({"id": 4, "type": "pflanzenpflege/suggestions"})
+    assert (await ws.receive_json())["result"]["pending"]["pid"] == "example plant"
+    await ws.send_json({"id": 5, "type": "pflanzenpflege/clear"})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 6, "type": "pflanzenpflege/suggestions"})
+    assert (await ws.receive_json())["result"]["pending"] is None
+    assert entry.runtime_data.plantbook.peek_pending() is None
