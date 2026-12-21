@@ -15,9 +15,49 @@ log_care:
             - repotted
             - pest_treated
             - checked
+            - pest_found
+            - illness_found
     note:
       required: false
       selector:
         text:
+    pot_diameter_cm:
+      required: false
+      selector:
+        number:
+          min: 3
+          max: 120
+          step: 0.5
+          unit_of_measurement: cm
+          mode: box
 
 send_reminders:
+
+get_history:
+  target:
+    entity:
+      integration: pflanzenpflege
+      domain: sensor
+  fields:
+    limit:
+      required: false
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    types:
+      required: false
+      selector:
+        select:
+          multiple: true
+          translation_key: care_type
+          options:
+            - watered
+            - fertilized
+            - repotted
+            - pest_treated
+            - checked
+            - pest_found
+            - illness_found

@@ -8,7 +8,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -18,10 +18,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import PlantCareConfigEntry
 from .const import (
     DOMAIN,
+    EVENT_REPOTTED,
     EVENT_TYPES,
     SIGNAL_UPDATED,
 )
-from .manager import KIND_FERTILIZING, KIND_WATERING, PlantCareManager
+from .manager import KIND_FERTILIZING, KIND_REPOTTING, KIND_WATERING, PlantCareManager
 from .model import Plant
 
 PARALLEL_UPDATES = 0
@@ -39,8 +40,18 @@ async def async_setup_entry(
         {
             vol.Required("type"): vol.In(EVENT_TYPES),
             vol.Optional("note"): cv.string,
+            vol.Optional("pot_diameter_cm"): vol.All(vol.Coerce(float), vol.Range(min=3, max=120)),
         },
         "async_log_care",
+    )
+    platform.async_register_entity_service(
+        "get_history",
+        {
+            vol.Optional("limit", default=20): vol.All(vol.Coerce(int), vol.Range(min=1, max=500)),
+            vol.Optional("types"): vol.All(cv.ensure_list, [vol.In(EVENT_TYPES)]),
+        },
+        "async_get_history",
+        supports_response=SupportsResponse.ONLY,
     )
 
     manager = entry.runtime_data.manager
@@ -49,6 +60,7 @@ async def async_setup_entry(
             [
                 PlantDueSensor(manager, plant, "next_watering", KIND_WATERING),
                 PlantDueSensor(manager, plant, "next_fertilizing", KIND_FERTILIZING),
+                PlantDueSensor(manager, plant, "next_repotting", KIND_REPOTTING),
             ],
             config_subentry_id=plant.plant_id,
         )
@@ -95,6 +107,22 @@ class PlantDueSensor(SensorEntity):
     def _handle_update(self) -> None:
         self.async_write_ha_state()
 
-    async def async_log_care(self, type: str, note: str | None = None) -> None:  # noqa: A002
-        """Record a care action for this plant."""
+    async def async_log_care(
+        self,
+        type: str,  # noqa: A002
+        note: str | None = None,
+        pot_diameter_cm: float | None = None,
+    ) -> None:
+        """Record a care action for this plant (repotting can update the pot size)."""
         await self._manager.async_log(self._plant.plant_id, type, note=note)
+        if type == EVENT_REPOTTED and pot_diameter_cm:
+            await self._manager.async_set_pot_diameter(self._plant.plant_id, pot_diameter_cm)
+
+    async def async_get_history(
+        self, limit: int = 20, types: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Return the care history of this plant, newest first."""
+        events = self._manager.history.events(self._plant.plant_id)
+        if types:
+            events = [e for e in events if e["type"] in types]
+        return {"events": list(reversed(events))[:limit]}

@@ -89,6 +89,9 @@
       },
       "next_fertilizing": {
         "name": "Nächstes Düngen"
+      },
+      "next_repotting": {
+        "name": "Nächstes Umtopfen"
       }
     },
     "todo": {
@@ -108,6 +111,15 @@
       },
       "too_late": {
         "name": "Zu spät"
+      },
+      "repotted": {
+        "name": "Umgetopft"
+      },
+      "fertilizer_too_early": {
+        "name": "Düngen zu früh"
+      },
+      "fertilizer_too_late": {
+        "name": "Düngen zu spät"
       }
     },
     "image": {
@@ -156,7 +168,9 @@
         "fertilized": "Gedüngt",
         "repotted": "Umgetopft",
         "pest_treated": "Schädlinge behandelt",
-        "checked": "Kontrolliert"
+        "checked": "Kontrolliert",
+        "pest_found": "Schädling gefunden",
+        "illness_found": "Krankheit gefunden"
       }
     },
     "water_need": {
@@ -185,12 +199,27 @@
         "note": {
           "name": "Notiz",
           "description": "Optionale Notiz."
+        },
+        "pot_diameter_cm": {
+          "name": "Neuer Topfdurchmesser (nur beim Umtopfen)"
         }
       }
     },
     "send_reminders": {
       "name": "Erinnerungen senden",
       "description": "Sendet die Erinnerungen pro Raum sofort."
+    },
+    "get_history": {
+      "name": "Verlauf abrufen",
+      "description": "Gibt den Pflegeverlauf einer Pflanze zurück.",
+      "fields": {
+        "limit": {
+          "name": "Anzahl"
+        },
+        "types": {
+          "name": "Arten"
+        }
+      }
     }
   },
   "options": {

@@ -4,6 +4,17 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.11.0] - 2026-12-21
+
+### Hinzugefügt
+- Hydro-Pflanzen: "Wasser nachfüllen" und "Lösung wechseln" mit eigenen Intervallen statt der Erde-Logik
+- Düngung lernt aus Rückmeldungen (Buttons "Düngen zu früh" und "Düngen zu spät", Rückfrage nach "Alle gedüngt")
+- Umtopfen: Sensor "Nächstes Umtopfen", Todo und Push, Button "Umgetopft", optional neuer Topfdurchmesser im Service `log_care`
+- Protokoll für Schädlinge und Krankheiten (`pest_found`, `illness_found`), Attribut `health_log` und Service `get_history`
+
+### Geändert
+- Todo-Liste und Push nutzen dieselben Aufgabentexte
+
 ## [0.10.0] - 2026-12-21
 
 ### Hinzugefügt

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from homeassistant.components.todo import (
     TodoItem,
     TodoItemStatus,
@@ -10,32 +9,22 @@ from homeassistant.components.todo import (
     TodoListEntityFeature,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import PlantCareConfigEntry
-from .const import DOMAIN, EVENT_FERTILIZED, EVENT_WATERED, SIGNAL_UPDATED
-from .manager import KIND_FERTILIZING, KIND_WATERING, PlantCareManager
-from .model import Plant
+from .const import DOMAIN, EVENT_FERTILIZED, EVENT_REPOTTED, EVENT_WATERED, SIGNAL_UPDATED
+from .manager import KIND_FERTILIZING, KIND_REPOTTING, KIND_WATERING, KINDS, PlantCareManager
 
 PARALLEL_UPDATES = 0
 
-TEXT = {
-    "de": {
-        KIND_WATERING: "gießen",
-        KIND_FERTILIZING: "düngen",
-        "no_area": "Ohne Raum",
-    },
-    "en": {
-        KIND_WATERING: "water",
-        KIND_FERTILIZING: "fertilize",
-        "no_area": "No room",
-    },
+EVENT_FOR_KIND = {
+    KIND_WATERING: EVENT_WATERED,
+    KIND_FERTILIZING: EVENT_FERTILIZED,
+    KIND_REPOTTING: EVENT_REPOTTED,
 }
-EVENT_FOR_KIND = {KIND_WATERING: EVENT_WATERED, KIND_FERTILIZING: EVENT_FERTILIZED}
 
 
 async def async_setup_entry(
@@ -62,41 +51,22 @@ class PlantCareTodoList(TodoListEntity):
             identifiers={(DOMAIN, entry.entry_id)}, name="Pflanzenpflege"
         )
 
-    def _area_name(self, plant: Plant, text: dict[str, str]) -> str:
-        if plant.area_id:
-            area = ar.async_get(self._manager.hass).async_get_area(plant.area_id)
-            if area is not None:
-                return area.name
-        return text["no_area"]
-
     @property
     def todo_items(self) -> list[TodoItem]:
-        """Return tasks that are due today or overdue."""
-        hass = self._manager.hass
-        text = TEXT["de"] if hass.config.language.startswith("de") else TEXT["en"]
-        today = dt_util.now().date()
-        rows: list[tuple[str, str, str, TodoItem]] = []
-        for plant in self._manager.plants():
-            area = self._area_name(plant, text)
-            for kind in (KIND_WATERING, KIND_FERTILIZING):
-                due = self._manager.status(plant, kind).due
-                if dt_util.as_local(due).date() > today:
-                    continue
+        """Return tasks that are due today or overdue, sorted by room, plant and kind."""
+        rows: list[TodoItem] = []
+        for _key, (room, items) in self._manager.due_by_room().items():
+            for plant, kind in sorted(items, key=lambda i: (i[0].name.casefold(), KINDS.index(i[1]))):
+                due = dt_util.as_local(self._manager.status(plant, kind).due).date()
                 rows.append(
-                    (
-                        area.casefold(),
-                        plant.name.casefold(),
-                        kind,
-                        TodoItem(
-                            summary=f"{area}: {plant.name} {text[kind]}",
-                            uid=f"{plant.plant_id}:{kind}",
-                            status=TodoItemStatus.NEEDS_ACTION,
-                            due=dt_util.as_local(due).date(),
-                        ),
+                    TodoItem(
+                        summary=f"{room}: {plant.name} {self._manager.task_text(plant, kind)}",
+                        uid=f"{plant.plant_id}:{kind}",
+                        status=TodoItemStatus.NEEDS_ACTION,
+                        due=due,
                     )
                 )
-        rows.sort(key=lambda r: r[:3])
-        return [r[3] for r in rows]
+        return rows
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Checking off a task logs the care action."""

@@ -37,6 +37,8 @@ EVENT_FERTILIZED = "fertilized"
 EVENT_REPOTTED = "repotted"
 EVENT_PEST_TREATED = "pest_treated"
 EVENT_CHECKED = "checked"
+EVENT_PEST_FOUND = "pest_found"
+EVENT_ILLNESS_FOUND = "illness_found"
 EVENT_RAIN = "rain"  # logged automatically, not offered in the service
 EVENT_TYPES = [
     EVENT_WATERED,
@@ -44,7 +46,10 @@ EVENT_TYPES = [
     EVENT_REPOTTED,
     EVENT_PEST_TREATED,
     EVENT_CHECKED,
+    EVENT_PEST_FOUND,
+    EVENT_ILLNESS_FOUND,
 ]
+HEALTH_EVENTS = {EVENT_PEST_FOUND, EVENT_ILLNESS_FOUND, EVENT_PEST_TREATED, EVENT_CHECKED}
 
 CONF_PLACEMENT = "placement"
 CONF_RAIN_PROTECTED = "rain_protected"

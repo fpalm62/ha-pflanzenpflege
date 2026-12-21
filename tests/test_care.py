@@ -105,3 +105,34 @@ def test_postponement_is_capped_at_two_days() -> None:
     assert postponed and new == due + timedelta(days=2)
     stale = NOW - timedelta(days=3)
     assert apply_rain_postponement(stale, NOW, True) == (stale, False)
+
+
+def test_hydro_uses_refill_interval_without_soil_factors() -> None:
+    plant = _plant(substrate="hydro", pot_diameter_cm=60, drainage=False, light="low")
+    res = watering_interval(plant, ClimateReading(20, 50), month=7)
+    assert res.interval_days == 7.0
+    assert set(res.factors) == {"temperature", "humidity", "season"}
+    assert watering_interval(plant, ClimateReading(30, 50), month=7).interval_days < 7.0
+
+
+def test_hydro_solution_change_has_no_season() -> None:
+    plant = _plant(substrate="hydro")
+    last = datetime(2026, 11, 1, 8, tzinfo=timezone.utc)
+    assert fertilizing_interval(plant) == 28.0
+    assert next_fertilizing(plant, last) == last + timedelta(days=28)
+
+
+def test_fertilizing_learned_factor_scales_interval() -> None:
+    plant = _plant()
+    last = datetime(2026, 5, 1, 8, tzinfo=timezone.utc)
+    assert next_fertilizing(plant, last, 1.0) == last + timedelta(days=28)
+    assert next_fertilizing(plant, last, 1.1) == last + timedelta(days=28 * 1.1)
+
+
+def test_next_repotting_two_years_in_season() -> None:
+    from custom_components.pflanzenpflege.care import next_repotting
+
+    last = datetime(2026, 5, 1, 8, tzinfo=timezone.utc)
+    assert next_repotting(last) == last + timedelta(days=730)
+    winter = datetime(2026, 12, 1, 8, tzinfo=timezone.utc)  # +730 days lands in December
+    assert next_repotting(winter).month == 3

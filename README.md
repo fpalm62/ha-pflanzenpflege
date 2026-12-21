@@ -13,7 +13,7 @@ Eine Home-Assistant-Integration für Gieß-, Dünge-, Umtopf- und Gesundheitshin
 
 ## Status
 
-Frühe Entwicklung (v0.10.0). Nicht für den produktiven Einsatz gedacht.
+Frühe Entwicklung (v0.11.0). Nicht für den produktiven Einsatz gedacht.
 
 Aktuell vorhanden:
 - Pflanzen als Unterkonfigurationen (Name, Art, Wasserbedarf, Standort drinnen oder draußen, Bereich, Topf, Licht, Substrat, Drainage, Kaufdatum, Herkunft, Giftigkeit, optional eigene Sensoren)
@@ -44,6 +44,22 @@ Das berechnete Gießintervall lässt sich pro Pflanze anpassen. Dafür gibt es z
 - **Push:** Nach "Alle gegossen" fragt eine zweite Nachricht, ob der Termin gepasst hat. Keine Antwort heißt "passt". Die Frage lässt sich in den Optionen abschalten. Eine Antwort gilt für alle Pflanzen, die mit diesem Druck gegossen wurden.
 
 Jede Rückmeldung ändert den Lernfaktor der Pflanze um 10 Prozent (Bereich 0,5 bis 2,0), "zu früh" verlängert das Intervall, "zu spät" verkürzt es. Pro Gießen zählt nur eine Antwort. Eine andere Antwort für dasselbe Gießen ersetzt die erste, dieselbe Antwort noch einmal wird ignoriert. Der Faktor steht im Attribut `learned_factor`, die Zahl der Antworten in `feedback_count`. Die Zahlen sind Startannahmen.
+
+### Hydro-Pflanzen
+
+Bei Substrat "Hydro" gelten andere Aufgaben: Der Gieß-Sensor steht für "Wasser nachfüllen" (Basis trocken 10, mäßig 7, feucht 5 Tage, nur Temperatur, Luftfeuchte und Jahreszeit wirken mit), der Dünge-Sensor für "Lösung wechseln" (alle 28 Tage, ohne Saison). Topf, Material, Drainage und Licht spielen keine Rolle. Die Attribute zeigen `mode: hydro_refill` bzw. `hydro_solution`. Die Zahlen sind Startannahmen.
+
+### Düngung
+
+Das Düngeintervall ist 28 Tage (Licht wirkt mit, nur März bis September) und lernt wie das Gießen: Die Buttons "Düngen zu früh" und "Düngen zu spät" sowie die Rückfrage nach "Alle gedüngt" ändern einen eigenen Faktor um 10 Prozent. Der Text der Art zur Düngung steht, falls OpenPlantbook ihn liefert, im Attribut `species_care`.
+
+### Umtopfen
+
+Der Sensor "Nächstes Umtopfen" nennt den Termin zwei Jahre nach dem letzten Umtopfen (oder dem Kaufdatum bzw. dem Anlegen der Pflanze), nur von März bis September. Fällige Termine stehen in der Todo-Liste und in der Push-Nachricht. Mit dem Button "Umgetopft" oder dem Service `pflanzenpflege.log_care` (Typ `repotted`, optional mit `pot_diameter_cm`) wird das Umtopfen eingetragen, ein neuer Topfdurchmesser wird in die Pflanze übernommen.
+
+### Schädlinge und Gesundheit
+
+Über `pflanzenpflege.log_care` mit den Typen `pest_found`, `illness_found`, `pest_treated` und `checked` hältst du Beobachtungen mit Notiz fest. Es gibt dazu keine Erinnerungen. Die letzten fünf Einträge stehen im Attribut `health_log` des Gieß-Sensors, den ganzen Verlauf liefert der Service `pflanzenpflege.get_history` (mit Antwortdaten, optional nach Typ gefiltert).
 
 ### Pflanzen draußen
 

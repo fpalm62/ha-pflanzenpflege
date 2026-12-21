@@ -41,16 +41,20 @@ class LearningStore:
         """Load from disk."""
         self._data = await self._store.async_load() or {}
 
-    def factor(self, plant_id: str) -> float:
-        """Learned factor of a plant (1.0 if nothing learned yet)."""
-        return float(self._data.get(plant_id, {}).get("factor", 1.0))
+    @staticmethod
+    def _key(plant_id: str, kind: str) -> str:
+        return plant_id if kind == "watering" else f"{plant_id}:{kind}"
 
-    def count(self, plant_id: str) -> int:
+    def factor(self, plant_id: str, kind: str = "watering") -> float:
+        """Learned factor of a plant (1.0 if nothing learned yet)."""
+        return float(self._data.get(self._key(plant_id, kind), {}).get("factor", 1.0))
+
+    def count(self, plant_id: str, kind: str = "watering") -> int:
         """Number of feedbacks given."""
-        return int(self._data.get(plant_id, {}).get("count", 0))
+        return int(self._data.get(self._key(plant_id, kind), {}).get("count", 0))
 
     async def async_feedback(
-        self, plant_id: str, direction: str, watering: str | None
+        self, plant_id: str, direction: str, watering: str | None, kind: str = "watering"
     ) -> float | None:
         """Apply one feedback for a watering event.
 
@@ -58,7 +62,7 @@ class LearningStore:
         watering replaces the earlier one, the same direction again is ignored.
         Returns the new factor, or None if nothing changed.
         """
-        entry = self._data.setdefault(plant_id, {"factor": 1.0, "count": 0})
+        entry = self._data.setdefault(self._key(plant_id, kind), {"factor": 1.0, "count": 0})
         last = entry.get("last")
         factor = float(entry["factor"])
         if last and watering and last.get("watering") == watering:
@@ -75,8 +79,8 @@ class LearningStore:
 
     async def async_prune(self, valid_plant_ids: set[str]) -> None:
         """Drop data of plants that no longer exist."""
-        stale = [pid for pid in self._data if pid not in valid_plant_ids]
+        stale = [k for k in self._data if k.split(":")[0] not in valid_plant_ids]
         if stale:
-            for pid in stale:
-                del self._data[pid]
+            for key in stale:
+                del self._data[key]
             await self._store.async_save(self._data)

@@ -49,7 +49,7 @@ async def test_plant_creates_sensors(hass: HomeAssistant) -> None:
         e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
         if e.domain == "sensor"
     ]
-    assert len(entries) == 2
+    assert len(entries) == 3
     for e in entries:
         state = hass.states.get(e.entity_id)
         assert state is not None

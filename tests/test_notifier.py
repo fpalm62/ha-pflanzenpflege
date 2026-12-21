@@ -65,7 +65,7 @@ async def test_buttons_created_and_log(hass: HomeAssistant) -> None:
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         if e.domain == "button"
     ]
-    assert len(buttons) == 4
+    assert len(buttons) == 7
     water = next(e for e in buttons if e.unique_id.endswith("watered"))
     await hass.services.async_call(
         "button", "press", {"entity_id": water.entity_id}, blocking=True
@@ -195,3 +195,121 @@ def test_adjust_is_clamped():
     for _ in range(100):
         f = adjust(f, "too_late")
     assert f == MIN_FACTOR
+
+
+async def test_repotting_sensor_todo_and_pot_update(hass: HomeAssistant) -> None:
+    entry, _ = await _setup_overdue(hass)
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    # created in 2020, so repotting is overdue and listed with the other tasks
+    assert any(k == "repotting" for _, k in manager.due_by_room()["room_a"][1])
+    todo = hass.states.get("todo.pflanzenpflege_care_tasks")
+    assert todo is not None
+
+    sensor = next(
+        e
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.domain == "sensor" and e.unique_id.endswith("next_repotting")
+    )
+    await hass.services.async_call(
+        DOMAIN,
+        "log_care",
+        {"entity_id": sensor.entity_id, "type": "repotted", "pot_diameter_cm": 24},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert all(k != "repotting" for _, k in manager.due_by_room().get("room_a", ("", []))[1])
+    sub = entry.subentries[plant.plant_id]
+    assert sub.data["pot_diameter_cm"] == 24
+
+
+async def test_health_log_and_history_service(hass: HomeAssistant) -> None:
+    entry, _ = await _setup_overdue(hass)
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    sensor = next(
+        e
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.domain == "sensor" and e.unique_id.endswith("next_watering")
+    )
+    await hass.services.async_call(
+        DOMAIN,
+        "log_care",
+        {"entity_id": sensor.entity_id, "type": "pest_found", "note": "spider mites"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    attrs = hass.states.get(sensor.entity_id).attributes
+    assert attrs["health_log"][0]["type"] == "pest_found"
+    assert attrs["health_log"][0]["note"] == "spider mites"
+
+    res = await hass.services.async_call(
+        DOMAIN,
+        "get_history",
+        {"entity_id": sensor.entity_id, "types": ["pest_found"]},
+        blocking=True,
+        return_response=True,
+    )
+    events = res[sensor.entity_id]["events"]
+    assert [e["type"] for e in events] == ["pest_found"]
+    assert manager.health_log(plant.plant_id, 5)[0]["note"] == "spider mites"
+
+
+async def test_fertilizing_feedback_is_separate_from_watering(hass: HomeAssistant) -> None:
+    entry, _ = await _setup_overdue(hass)
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    await manager.async_log(plant.plant_id, "fertilized")
+    assert await manager.async_feedback(plant.plant_id, "too_early", "fertilizing") == 1.1
+    assert manager.learning.factor(plant.plant_id) == 1.0  # watering untouched
+    attrs = manager.status(plant, "fertilizing").attributes
+    assert attrs["learned_factor"] == 1.1 and attrs["feedback_count"] == 1
+
+
+async def test_hydro_plant_texts_and_mode(hass: HomeAssistant) -> None:
+    calls = []
+
+    async def _notify(call):
+        calls.append(call)
+
+    hass.services.async_register("notify", "mobile_app_phone", _notify)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Pflanzenpflege",
+        data={},
+        unique_id=DOMAIN,
+        options={"notify_services": ["mobile_app_phone"]},
+        subentries_data=[
+            ConfigSubentryData(
+                subentry_type=SUBENTRY_PLANT,
+                title="Pothos",
+                unique_id=None,
+                data={"created_at": "2020-01-01", "area": "room_a", "substrate": "hydro"},
+            )
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    assert manager.task_text(plant, "watering") in ("Wasser nachfüllen", "refill water")
+    assert manager.task_text(plant, "fertilizing") in ("Lösung wechseln", "replace solution")
+    assert manager.status(plant, "watering").attributes["mode"] == "hydro_refill"
+    await hass.services.async_call(DOMAIN, "send_reminders", blocking=True)
+    assert "refill water" in calls[0].data["message"] or "Wasser nachfüllen" in calls[0].data["message"]
+
+
+async def test_fertilize_push_asks_and_learns(hass: HomeAssistant) -> None:
+    entry, calls = await _setup_overdue(hass)
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    hass.bus.async_fire(
+        "mobile_app_notification_action", {"action": "PFLANZENPFLEGE|FERTILIZE|room_a"}
+    )
+    await hass.async_block_till_done()
+    assert any("_fbf" in c.data.get("data", {}).get("tag", "") for c in calls)
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "PFLANZENPFLEGE|FLATE|room_a"})
+    await hass.async_block_till_done()
+    assert manager.learning.factor(plant.plant_id, "fertilizing") < 1.0
+    assert manager.learning.factor(plant.plant_id) == 1.0

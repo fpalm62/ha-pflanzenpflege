@@ -41,6 +41,13 @@ BASE_FERTILIZING_DAYS = 28.0
 FERTILIZING_LIGHT_FACTOR = {"bright": 0.9, "medium": 1.0, "low": 1.3}
 FERTILIZING_MONTHS = set(range(3, 10))  # March to September
 
+# Hydroponics: the water level is topped up and the nutrient solution replaced.
+HYDRO_REFILL_DAYS = {"dry": 10.0, "moderate": 7.0, "wet": 5.0}
+HYDRO_SOLUTION_DAYS = 28.0
+
+REPOT_INTERVAL_DAYS = 730.0  # two years
+REPOT_MONTHS = set(range(3, 10))  # spring and summer
+
 
 @dataclass(frozen=True, slots=True)
 class ClimateReading:
@@ -72,11 +79,18 @@ def season_factor(month: int) -> float:
     return 1.0
 
 
+def is_hydro(plant: Plant) -> bool:
+    """True for plants grown in water (refill instead of watering)."""
+    return plant.substrate == "hydro"
+
+
 def watering_interval(
     plant: Plant, climate: ClimateReading | None, month: int
 ) -> WateringResult:
-    """Return the watering interval for the given conditions."""
-    base = BASE_WATERING_DAYS.get(plant.water_need, BASE_WATERING_DAYS["moderate"])
+    """Return the watering interval (hydro: the water refill interval)."""
+    hydro = is_hydro(plant)
+    table = HYDRO_REFILL_DAYS if hydro else BASE_WATERING_DAYS
+    base = table.get(plant.water_need, table["moderate"])
     climate = climate or ClimateReading()
 
     temp = 1.0
@@ -94,6 +108,18 @@ def watering_interval(
     pot = 1.0
     if plant.pot_diameter_cm:
         pot = _clamp((plant.pot_diameter_cm / REFERENCE_POT_CM) ** 0.5, *POT_FACTOR_RANGE)
+
+    if hydro:  # no soil: pot, material, drainage and light play no role
+        factors = {
+            "temperature": round(temp, 3),
+            "humidity": round(humidity, 3),
+            "season": season_factor(month),
+        }
+        interval = base
+        for value in factors.values():
+            interval *= value
+        interval = _clamp(interval, base * INTERVAL_CLAMP[0], base * INTERVAL_CLAMP[1])
+        return WateringResult(interval_days=round(interval, 2), base_days=base, factors=factors)
 
     factors = {
         "temperature": round(temp, 3),
@@ -121,17 +147,34 @@ def next_watering(
 
 
 def fertilizing_interval(plant: Plant) -> float:
-    """Return the fertilizing interval in days (growth season only)."""
+    """Return the fertilizing interval in days (hydro: nutrient solution change)."""
+    if is_hydro(plant):
+        return HYDRO_SOLUTION_DAYS
     return round(BASE_FERTILIZING_DAYS * FERTILIZING_LIGHT_FACTOR.get(plant.light or "", 1.0), 2)
 
 
-def next_fertilizing(plant: Plant, last: datetime) -> datetime:
-    """Return the next fertilizing time; outside the season it waits for March."""
-    candidate = last + timedelta(days=fertilizing_interval(plant))
-    if candidate.month in FERTILIZING_MONTHS:
+def _in_season(candidate: datetime, months: set[int]) -> datetime:
+    """Move a date that falls outside the season to the next March."""
+    if candidate.month in months:
         return candidate
     year = candidate.year + 1 if candidate.month >= 10 else candidate.year
     return candidate.replace(year=year, month=3, day=1, hour=8, minute=0, second=0, microsecond=0)
+
+
+def next_fertilizing(plant: Plant, last: datetime, factor: float = 1.0) -> datetime:
+    """Return the next fertilizing time; outside the season it waits for March.
+
+    The factor is the learned correction of the interval. Hydro has no season.
+    """
+    candidate = last + timedelta(days=fertilizing_interval(plant) * factor)
+    if is_hydro(plant):
+        return candidate
+    return _in_season(candidate, FERTILIZING_MONTHS)
+
+
+def next_repotting(last: datetime) -> datetime:
+    """Return the next repotting time: two years later, in spring or summer."""
+    return _in_season(last + timedelta(days=REPOT_INTERVAL_DAYS), REPOT_MONTHS)
 
 
 MAX_RAIN_POSTPONE_DAYS = 2.0

@@ -6,6 +6,9 @@
       },
       "next_fertilizing": {
         "default": "mdi:leaf"
+      },
+      "next_repotting": {
+        "default": "mdi:flower-pollen"
       }
     },
     "todo": {
@@ -19,6 +22,21 @@
       },
       "fertilized": {
         "default": "mdi:sprout"
+      },
+      "repotted": {
+        "default": "mdi:pot-mix"
+      },
+      "too_early": {
+        "default": "mdi:clock-fast"
+      },
+      "too_late": {
+        "default": "mdi:clock-alert"
+      },
+      "fertilizer_too_early": {
+        "default": "mdi:clock-fast"
+      },
+      "fertilizer_too_late": {
+        "default": "mdi:clock-alert"
       }
     }
   },
@@ -28,6 +46,9 @@
     },
     "send_reminders": {
       "service": "mdi:bell-ring"
+    },
+    "get_history": {
+      "service": "mdi:history"
     }
   }
 }

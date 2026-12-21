@@ -15,7 +15,9 @@ from homeassistant.util import dt as dt_util
 from .care import (
     WateringResult,
     apply_rain_postponement,
+    is_hydro,
     next_fertilizing,
+    next_repotting,
     next_watering,
 )
 from .climate import ClimateTracker, resolve_sources
@@ -27,6 +29,8 @@ from .const import (
     EVENT_FEEDBACK_EARLY,
     EVENT_FEEDBACK_LATE,
     EVENT_FERTILIZED,
+    EVENT_REPOTTED,
+    HEALTH_EVENTS,
     EVENT_RAIN,
     EVENT_WATERED,
     NO_ROOM_KEY,
@@ -44,6 +48,25 @@ from .weather import WeatherWatcher, is_raining_now
 
 KIND_WATERING = "watering"
 KIND_FERTILIZING = "fertilizing"
+KIND_REPOTTING = "repotting"
+KINDS = (KIND_WATERING, KIND_FERTILIZING, KIND_REPOTTING)
+
+TASK_TEXT = {
+    "de": {
+        KIND_WATERING: "gießen",
+        KIND_FERTILIZING: "düngen",
+        KIND_REPOTTING: "umtopfen",
+        "hydro_" + KIND_WATERING: "Wasser nachfüllen",
+        "hydro_" + KIND_FERTILIZING: "Lösung wechseln",
+    },
+    "en": {
+        KIND_WATERING: "water",
+        KIND_FERTILIZING: "fertilize",
+        KIND_REPOTTING: "repot",
+        "hydro_" + KIND_WATERING: "refill water",
+        "hydro_" + KIND_FERTILIZING: "replace solution",
+    },
+}
 
 
 @dataclass(slots=True)
@@ -148,6 +171,12 @@ class PlantCareManager:
                 )
                 if t is not None
             ]
+        elif kind == KIND_REPOTTING:
+            t = self.history.last(plant.plant_id, EVENT_REPOTTED)
+            if t is not None:
+                return t
+            start = plant.purchase_date or plant.created_at or dt_util.now().date()
+            return dt_util.start_of_local_day(start)
         else:
             t = self.history.last(plant.plant_id, EVENT_FERTILIZED)
             times = [t] if t is not None else []
@@ -161,10 +190,24 @@ class PlantCareManager:
         now = dt_util.now()
         last = self._last(plant, kind)
         attrs: dict[str, Any] = {"placement": plant.placement}
+        if kind == KIND_WATERING and is_hydro(plant):
+            attrs["mode"] = "hydro_refill"
+
+        if kind == KIND_REPOTTING:
+            due = next_repotting(last)
+            attrs["overdue"] = due < now
+            return CareStatus(due=due, attributes=attrs)
 
         if kind == KIND_FERTILIZING:
-            due = next_fertilizing(plant, last)
-            attrs["overdue"] = due < now
+            learned = self.learning.factor(plant.plant_id, KIND_FERTILIZING)
+            due = next_fertilizing(plant, last, learned)
+            attrs.update(
+                overdue=due < now,
+                learned_factor=round(learned, 3),
+                feedback_count=self.learning.count(plant.plant_id, KIND_FERTILIZING),
+            )
+            if is_hydro(plant):
+                attrs["mode"] = "hydro_solution"
             return CareStatus(due=due, attributes=attrs)
 
         temp_key, hum_key, source = self.sources(plant)
@@ -179,6 +222,8 @@ class PlantCareManager:
             rain_expected = self.weather.rain_expected(self.weather_entity(plant)) or is_raining_now(
                 self.hass, plant.precipitation_entity
             )
+        if recent := self.health_log(plant.plant_id, 5):
+            attrs["health_log"] = recent
         detail = self.plantbook.get(plant.plantbook_pid)
         if detail:
             attrs.update(
@@ -234,7 +279,7 @@ class PlantCareManager:
         today = dt_util.now().date()
         rooms: dict[str, tuple[str, list[tuple[Plant, str]]]] = {}
         for plant in sorted(self.plants(), key=lambda p: p.name.casefold()):
-            for kind in (KIND_WATERING, KIND_FERTILIZING):
+            for kind in KINDS:
                 due = self.status(plant, kind).due
                 if dt_util.as_local(due).date() > today:
                     continue
@@ -252,16 +297,39 @@ class PlantCareManager:
         await self.history.async_add(plant_id, event_type, note=note)
         self.notify()
 
-    async def async_feedback(self, plant_id: str, direction: str) -> float | None:
-        """Learn from "too early" / "too late" feedback on the last watering."""
+    def task_text(self, plant: Plant, kind: str) -> str:
+        """Localized verb of a care task (hydro plants refill and replace solution)."""
+        texts = TASK_TEXT["de"] if self.hass.config.language.startswith("de") else TASK_TEXT["en"]
+        if is_hydro(plant) and kind in (KIND_WATERING, KIND_FERTILIZING):
+            return texts[f"hydro_{kind}"]
+        return texts[kind]
+
+    def health_log(self, plant_id: str, limit: int = 5) -> list[dict[str, Any]]:
+        """Latest pest, illness and check entries of a plant (newest first)."""
+        rows = [e for e in self.history.events(plant_id) if e["type"] in HEALTH_EVENTS]
+        return list(reversed(rows))[:limit]
+
+    async def async_set_pot_diameter(self, plant_id: str, diameter_cm: float) -> None:
+        """Update the pot size of a plant (after repotting)."""
+        sub = self.entry.subentries.get(plant_id)
+        if sub is None:
+            return
+        self.hass.config_entries.async_update_subentry(
+            self.entry, sub, data={**sub.data, "pot_diameter_cm": diameter_cm}
+        )
+
+    async def async_feedback(
+        self, plant_id: str, direction: str, kind: str = KIND_WATERING
+    ) -> float | None:
+        """Learn from "too early" / "too late" feedback on the last watering or fertilizing."""
         plant = next((p for p in self.plants() if p.plant_id == plant_id), None)
-        if plant is None:
+        if plant is None or kind not in (KIND_WATERING, KIND_FERTILIZING):
             return None
-        watering = self._last(plant, KIND_WATERING).isoformat()
-        factor = await self.learning.async_feedback(plant_id, direction, watering)
+        last = self._last(plant, kind).isoformat()
+        factor = await self.learning.async_feedback(plant_id, direction, last, kind)
         if factor is not None:
             event = EVENT_FEEDBACK_EARLY if direction == TOO_EARLY else EVENT_FEEDBACK_LATE
-            await self.history.async_add(plant_id, event, note=f"factor {factor:.2f}")
+            await self.history.async_add(plant_id, event, note=f"{kind} factor {factor:.2f}")
             self.notify()
         return factor
 

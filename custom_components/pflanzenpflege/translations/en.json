@@ -89,6 +89,9 @@
       },
       "next_fertilizing": {
         "name": "Next fertilizing"
+      },
+      "next_repotting": {
+        "name": "Next repotting"
       }
     },
     "todo": {
@@ -108,6 +111,15 @@
       },
       "too_late": {
         "name": "Too late"
+      },
+      "repotted": {
+        "name": "Repotted"
+      },
+      "fertilizer_too_early": {
+        "name": "Fertilizing too early"
+      },
+      "fertilizer_too_late": {
+        "name": "Fertilizing too late"
       }
     },
     "image": {
@@ -156,7 +168,9 @@
         "fertilized": "Fertilized",
         "repotted": "Repotted",
         "pest_treated": "Pest treated",
-        "checked": "Checked"
+        "checked": "Checked",
+        "pest_found": "Pest found",
+        "illness_found": "Illness found"
       }
     },
     "water_need": {
@@ -185,12 +199,27 @@
         "note": {
           "name": "Note",
           "description": "Optional note."
+        },
+        "pot_diameter_cm": {
+          "name": "New pot diameter (repotting only)"
         }
       }
     },
     "send_reminders": {
       "name": "Send reminders",
       "description": "Sends the daily reminder messages now."
+    },
+    "get_history": {
+      "name": "Get history",
+      "description": "Returns the care history of a plant.",
+      "fields": {
+        "limit": {
+          "name": "Limit"
+        },
+        "types": {
+          "name": "Types"
+        }
+      }
     }
   },
   "options": {
