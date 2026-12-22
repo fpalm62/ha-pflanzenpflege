@@ -157,7 +157,7 @@ async def test_plant_flow_with_search(hass: HomeAssistant, aioclient_mock):
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
         {"name": "Fern", "species": "Example plant", "water_need": "dry", "area": "room",
-         "placement": "indoor", "drainage": True, "rain_protected": False, "light": "low"},
+         "placement": "indoor", "drainage": True, "light": "low"},
     )
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()

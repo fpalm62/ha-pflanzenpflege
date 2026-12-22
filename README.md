@@ -42,7 +42,7 @@ Das berechnete Gießintervall lässt sich pro Pflanze anpassen. Dafür gibt es z
 
 - **Pro Pflanze:** Bei mehreren Pflanzen im Raum kommt die Rückfrage nacheinander für jede einzelne, mit "Zu früh", "Zu spät" und "Passt".
 - **Buttons:** Pro Pflanze die Entitäten "Zu früh" (Intervall war zu kurz, die Erde war noch feucht) und "Zu spät" (die Pflanze war schon trocken).
-- **Push:** Nach "Alle gegossen" fragt eine zweite Nachricht, ob der Termin gepasst hat. Keine Antwort heißt "passt". Die Frage lässt sich in den Optionen abschalten. Eine Antwort gilt für alle Pflanzen, die mit diesem Druck gegossen wurden.
+- **Push:** Nach "Alle gegossen" fragt eine zweite Nachricht, ob der Termin gepasst hat. Keine Antwort heißt "passt". Die Frage lässt sich in den Optionen abschalten.
 
 Jede Rückmeldung ändert den Lernfaktor der Pflanze um 10 Prozent (Bereich 0,5 bis 2,0), "zu früh" verlängert das Intervall, "zu spät" verkürzt es. Pro Gießen zählt nur eine Antwort. Eine andere Antwort für dasselbe Gießen ersetzt die erste, dieselbe Antwort noch einmal wird ignoriert. Der Faktor steht im Attribut `learned_factor`, die Zahl der Antworten in `feedback_count`. Die Zahlen sind Startannahmen.
 
@@ -71,6 +71,22 @@ Der Sensor "Nächstes Umtopfen" nennt den Termin zwei Jahre nach dem letzten Umt
 
 Alle Zahlen sind Startannahmen aus Faustregeln und nicht wissenschaftlich geprüft. Die Sensoren zeigen die verwendeten Faktoren als Attribute.
 
+### Kältewarnung
+
+Wird es draußen in etwa den nächsten 24 Stunden kälter als die Mindesttemperatur der Art (falls OpenPlantbook sie liefert) oder als der Grenzwert aus den Optionen (Standard 5 °C), kommt zur Uhrzeit der täglichen Erinnerung ein Hinweis zum Reinholen, pro Pflanze höchstens einmal in sieben Tagen. Pflanzen mit "Winterhart" sind ausgenommen. Der Grenzwert ist eine Startannahme.
+
+### Bodenfeuchtesensor
+
+Im Abschnitt "Eigene Sensoren" ordnest du einer Pflanze einen Sensor (Geräteklasse `moisture`, Prozent) zu. Liegt der Wert am oder unter dem Grenzwert, ist das Gießen heute fällig, darüber frühestens morgen. Der Grenzwert kommt aus dem Formular, sonst aus der Art, sonst gelten 20 %. Werte, die älter als 24 Stunden sind, werden ignoriert, dann zählt wieder das berechnete Intervall. In den ersten 12 Stunden nach dem Gießen wird "trocken" ignoriert. Mit gültigem Messwert verschiebt die Regenvorhersage den Termin nicht. Für Hydro-Pflanzen gilt der Sensor nicht.
+
+### Urlaub
+
+Über "Urlaub" in der Raumkarte gibst du Abreise und Rückkehr ein (höchstens 120 Tage). Die Vorschau zeigt, was vorher und währenddessen fällig wird, unter der Annahme, dass alles pünktlich erledigt wird. "Liste teilen" gibt die Aufgaben als Text weiter. Auf Wunsch pausieren Push, Kältewarnung und Ansage in dieser Zeit.
+
+### Ansage
+
+In den Optionen wählst du Lautsprecher, eine Sprachausgabe (TTS-Entität) und die Uhrzeit (Standard 18:00). Angesagt wird nur, wenn etwas fällig ist. Der Service `pflanzenpflege.announce` startet die Ansage sofort.
+
 ### Erinnerungen und Dashboard
 
 - **Push:** In den Optionen wählst du einen oder mehrere `notify`-Dienste (Companion-App) und die Uhrzeit (Standard 08:00). Zur Uhrzeit kommt pro Raum mit fälligen Pflanzen eine Nachricht mit den Buttons "Alle gegossen", "Alle gedüngt" und "Später". "Später" schickt dieselbe Nachricht des Raums nach 3 Stunden erneut (nicht über einen Neustart hinaus). Die App erlaubt nur wenige Buttons pro Nachricht, einzelne Pflanzen hakst du in der Todo-Liste oder per Button ab.
@@ -89,6 +105,8 @@ entities:
 ### Fotos
 
 Beim Hinzufügen oder Bearbeiten einer Pflanze kannst du ein Foto hochladen. Es wird auf höchstens 1024 Pixel Kantenlänge verkleinert und im Konfigurationsordner unter `pflanzenpflege/` gespeichert, ist also Teil deiner Sicherung. Nicht mehr genutzte Fotos werden beim Start gelöscht.
+
+- **Fototagebuch:** Im Detailfenster der Raumkarte fügst du weitere Fotos hinzu. Sie werden mit Datum gesammelt, das neueste ist das Titelbild. Löschen können nur Administrator:innen.
 
 - Jede Pflanze mit Foto bekommt eine Bild-Entität "Foto". Karte und Push nutzen signierte Adressen, die nach höchstens 24 Stunden ablaufen, es gibt keine dauerhaft öffentliche URL.
 - **Dashboard:** Die Karte "Bild-Entität" (`picture-entity`) oder eine Kachel mit der Bild-Entität zeigt das Foto.
@@ -110,23 +128,21 @@ type: custom:pflanzenpflege-search-card
 title: Pflanzenart suchen
 ```
 
-- **Raumkarte:** Die Karte `custom:pflanzenpflege-room-card` zeigt die Pflanzen eines Raums (oder aller Räume) mit Foto und den Fristen für Gießen, Düngen und Umtopfen. Direkt in der Liste stehen die Buttons "Gegossen" und "Gedüngt". Danach erscheint für 20 Sekunden eine Zeile mit "Zu früh", "Zu spät" und "Rückgängig" (für Einträge der letzten 24 Stunden). Ein Klick auf die Pflanze öffnet die Details: Erledigt, Rückgängig und Rückmeldung je Pflegeart, Umtopfen mit optionalem neuem Topfdurchmesser sowie Schädlinge, Krankheit, Behandelt und Kontrolliert mit Notiz und den letzten Einträgen. Die Karte aktualisiert sich live und kann von allen Nutzer:innen bedient werden, die das Dashboard sehen. Beispiel:
+- **Raumkarte:** Die Karte `custom:pflanzenpflege-room-card` zeigt die Pflanzen eines Raums (oder aller Räume) mit Foto und den Fristen für Gießen, Düngen und Umtopfen. Direkt in der Liste stehen die Buttons "Gegossen" und "Gedüngt". Danach erscheint für 20 Sekunden eine Zeile mit "Zu früh", "Zu spät" und "Rückgängig" (für Einträge der letzten 24 Stunden). Ein Klick auf die Pflanze öffnet die Details: Erledigt, Rückgängig und Rückmeldung je Pflegeart, Umtopfen mit optionalem neuem Topfdurchmesser sowie Schädlinge, Krankheit, Behandelt und Kontrolliert mit Notiz und den letzten Einträgen, dazu das Fototagebuch. Oben stehen "Gießrunde" (fällige Pflanzen nacheinander abhaken), "Pflanze" (anlegen, nur für Administrator:innen) und "Urlaub". Die Karte aktualisiert sich live und kann von allen Nutzer:innen bedient werden, die das Dashboard sehen. Beispiel:
 
 ```yaml
 type: custom:pflanzenpflege-room-card
 room: Wohnzimmer # optional: Name oder ID des Bereichs, ohne Angabe alle Räume
 title: Pflanzen # optional, "" blendet die Überschrift aus
+tools: true # optional, false blendet Gießrunde, Pflanze und Urlaub aus
 ```
 
 - **Pflegetexte:** Falls vorhanden, steht der Text der Art im Attribut `species_care`.
 
 ## Geplant
 
-1. Gießlogik lernend über Rückmeldungen ("zu früh", "zu spät")
-2. Weitere Artdatenquellen und eigene Profile
-3. Ausgabe über Todo-Listen, Push-Benachrichtigungen mit Aktionsbuttons und eine Dashboard-Karte
-4. Umtopfen und Schädlings- bzw. Gesundheitschecks
-5. Erfassung von Pflanzen über ein Foto
+1. Weitere Artdatenquellen und eigene Profile
+2. Erkennen von Pflanzen über ein Foto
 
 ## Installation
 

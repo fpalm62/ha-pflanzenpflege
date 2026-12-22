@@ -8,6 +8,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 from .plantbook import PlantbookCache, PlantbookError, species_summary
@@ -147,4 +148,5 @@ async def async_register(hass: HomeAssistant) -> None:
         [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
     )
     if "frontend" in hass.config.components:
-        add_extra_js_url(hass, CARD_URL)
+        version = (await async_get_integration(hass, DOMAIN)).version
+        add_extra_js_url(hass, f"{CARD_URL}?v={version}")

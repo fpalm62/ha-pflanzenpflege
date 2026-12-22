@@ -1,5 +1,6 @@
 """Tests for push reminders and buttons."""
 
+import os
 from types import MappingProxyType
 
 from homeassistant.config_entries import ConfigSubentry, ConfigSubentryData
@@ -118,7 +119,6 @@ async def test_photo_upload_entity_and_push(
                 "placement": "indoor",
                 "water_need": "moderate",
                 "drainage": True,
-                "rain_protected": False,
             },
         )
     assert result["type"] == "create_entry"
@@ -156,9 +156,12 @@ async def test_unused_photos_are_pruned(hass: HomeAssistant, tmp_path) -> None:
 
     folder = images.image_dir(hass)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "orphan.jpg").write_bytes(b"x")
+    for name in ("orphan.jpg", "fresh.jpg"):
+        (folder / name).write_bytes(b"x")
+    os.utime(folder / "orphan.jpg", (1, 1))
     await _setup_overdue(hass)
     assert not (folder / "orphan.jpg").exists()
+    assert (folder / "fresh.jpg").exists()  # may belong to a plant that is just being added
 
 
 async def test_feedback_learning_via_push_and_buttons(hass: HomeAssistant) -> None:
@@ -309,7 +312,10 @@ async def test_hydro_plant_texts_and_mode(hass: HomeAssistant) -> None:
     assert manager.task_text(plant, "watering") in ("Wasser nachfüllen", "refill water")
     assert manager.task_text(plant, "fertilizing") in ("Lösung wechseln", "replace solution")
     assert manager.status(plant, "watering").attributes["mode"] == "hydro_refill"
+    names = {e.original_name for e in er.async_get(hass).entities.values() if e.domain == "button"}
+    assert {"Water refilled", "Solution replaced"} <= names
     await hass.services.async_call(DOMAIN, "send_reminders", blocking=True)
+    assert "All refilled" in [a["title"] for a in calls[0].data["data"]["actions"]]
     assert "refill water" in calls[0].data["message"] or "Wasser nachfüllen" in calls[0].data["message"]
 
 

@@ -11,11 +11,13 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.util import dt as dt_util
 
+from .care import is_hydro
 from .const import (
     CONF_NOTIFY_FEEDBACK,
     CONF_NOTIFY_SERVICES,
     CONF_NOTIFY_TIME,
     DEFAULT_NOTIFY_TIME,
+    EVENT_COLD_WARNING,
     EVENT_FERTILIZED,
     EVENT_WATERED,
     NO_ROOM_KEY,
@@ -42,6 +44,10 @@ TEXT = {
     "de": {
         "title": "Pflanzen: {room}",
         "water": "Alle gegossen",
+        "h_water": "Alle nachgefüllt",
+        "h_fertilize": "Alle Lösungen gewechselt",
+        "cold_title": "Zu kalt für Pflanzen draußen",
+        "cold_line": "{plant}: bis {low} °C erwartet",
         "fertilize": "Alle gedüngt",
         "snooze": "Später",
         "fb_title": "Hat der Termin gepasst? {plant}",
@@ -53,6 +59,10 @@ TEXT = {
     "en": {
         "title": "Plants: {room}",
         "water": "All watered",
+        "h_water": "All refilled",
+        "h_fertilize": "All solutions replaced",
+        "cold_title": "Too cold for plants outside",
+        "cold_line": "{plant}: down to {low} °C expected",
         "fertilize": "All fertilized",
         "snooze": "Later",
         "fb_title": "Was the timing right? {plant}",
@@ -106,6 +116,8 @@ class Notifier:
 
     @callback
     def _daily(self, _now: Any) -> None:
+        if self.manager.vacation.paused():
+            return
         self.entry.async_create_background_task(
             self.hass, self.async_send_all(), "pflanzenpflege_daily_push"
         )
@@ -115,7 +127,28 @@ class Notifier:
         rooms = self.manager.due_by_room()
         for key in rooms:
             await self.async_send_room(key)
+        await self.async_send_cold()
         return len(rooms)
+
+    async def async_send_cold(self) -> None:
+        """Warn once about plants outside that should come in."""
+        rows = self.manager.cold_to_warn()
+        if not rows or not self.services():
+            return
+        text = self._text()
+        await self._notify(
+            {
+                "title": text["cold_title"],
+                "message": "\n".join(
+                    text["cold_line"].format(plant=plant.name, low=round(low)) for plant, low in rows
+                ),
+                "data": {"tag": "pflanzenpflege_cold"},
+            }
+        )
+        for plant, low in rows:
+            await self.manager.history.async_add(
+                plant.plant_id, EVENT_COLD_WARNING, note=f"{low:.1f} °C"
+            )
 
     async def async_send_room(self, room_key: str) -> None:
         """Send the notification of one room."""
@@ -129,12 +162,14 @@ class Notifier:
             by_plant.setdefault(plant.name, []).append(self.manager.task_text(plant, kind))
         message = "\n".join(f"{name}: {', '.join(kinds)}" for name, kinds in by_plant.items())
         actions: list[dict[str, str]] = []
-        if any(kind == KIND_WATERING for _, kind in items):
-            actions.append({"action": f"{PREFIX}|{ACT_WATER}|{room_key}", "title": text["water"]})
-        if any(kind == KIND_FERTILIZING for _, kind in items):
-            actions.append(
-                {"action": f"{PREFIX}|{ACT_FERTILIZE}|{room_key}", "title": text["fertilize"]}
-            )
+        for due_kind, action, key in (
+            (KIND_WATERING, ACT_WATER, "water"),
+            (KIND_FERTILIZING, ACT_FERTILIZE, "fertilize"),
+        ):
+            plants = [plant for plant, kind in items if kind == due_kind]
+            if plants:
+                label = text[f"h_{key}" if all(is_hydro(p) for p in plants) else key]
+                actions.append({"action": f"{PREFIX}|{action}|{room_key}", "title": label})
         actions.append({"action": f"{PREFIX}|{ACT_SNOOZE}|{room_key}", "title": text["snooze"]})
         payload = {
             "title": text["title"].format(room=room),
@@ -248,6 +283,8 @@ class Notifier:
         @callback
         def _again(_now: Any) -> None:
             self._snoozes.pop(room_key, None)
+            if self.manager.vacation.paused():
+                return
             self.entry.async_create_background_task(
                 self.hass, self.async_send_room(room_key), "pflanzenpflege_snooze"
             )

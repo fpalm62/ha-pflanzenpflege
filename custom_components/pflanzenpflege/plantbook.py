@@ -291,7 +291,7 @@ class PlantbookCache:
             await self._store.async_save(self._data)
 
 
-def _num(value: Any) -> float | None:
+def number(value: Any) -> float | None:
     try:
         return float(value) if value not in (None, "") else None
     except (TypeError, ValueError):
@@ -302,8 +302,8 @@ def suggest_water_need(detail: dict[str, Any] | None) -> str | None:
     """Suggest dry/moderate/wet from the species' soil moisture range (an assumption)."""
     if not detail:
         return None
-    low = _num(detail.get("min_soil_moist"))
-    high = _num(detail.get("max_soil_moist"))
+    low = number(detail.get("min_soil_moist"))
+    high = number(detail.get("max_soil_moist"))
     if low is None or high is None:
         return None
     mid = (low + high) / 2
@@ -315,7 +315,7 @@ def suggest_water_need(detail: dict[str, Any] | None) -> str | None:
 
 
 def _range_hint(value: float | None, low: Any, high: Any, lo_key: str, hi_key: str) -> str | None:
-    lo, hi = _num(low), _num(high)
+    lo, hi = number(low), number(high)
     if value is None:
         return None
     if lo is not None and value < lo:
@@ -386,7 +386,7 @@ def care_texts(detail: dict[str, Any] | None) -> dict[str, str]:
 
 
 def _range(detail: dict[str, Any], low: str, high: str) -> list[float] | None:
-    lo, hi = _num(detail.get(low)), _num(detail.get(high))
+    lo, hi = number(detail.get(low)), number(detail.get(high))
     return [lo, hi] if lo is not None and hi is not None else None
 
 

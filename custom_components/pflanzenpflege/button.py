@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PlantCareConfigEntry
+from .care import is_hydro
 from .const import EVENT_FERTILIZED, EVENT_REPOTTED, EVENT_WATERED
 from .entity import plant_device_info
 from .learning import TOO_EARLY, TOO_LATE
@@ -61,7 +62,8 @@ class PlantCareButton(ButtonEntity):
         self._event = event
         self._feedback = feedback
         self._kind = kind
-        self._attr_translation_key = key
+        # Hydro plants are refilled instead of watered; the unique id stays the same.
+        self._attr_translation_key = f"hydro_{key}" if is_hydro(plant) and event and event != EVENT_REPOTTED else key
         self._attr_unique_id = f"{plant.plant_id}_button_{key}"
         self._attr_device_info = plant_device_info(plant)
 

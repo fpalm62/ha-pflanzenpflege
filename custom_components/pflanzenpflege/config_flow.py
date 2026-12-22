@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
@@ -34,7 +35,20 @@ from .const import (
     CONF_LIGHT,
     CONF_DEFAULT_PRECIP,
     CONF_DEFAULT_WEATHER,
-    CONF_ORIGIN,
+    CONF_ANNOUNCE_PLAYERS,
+    CONF_ANNOUNCE_TIME,
+    CONF_ANNOUNCE_TTS,
+    CONF_COLD_LIMIT,
+    CONF_HARDY,
+    CONF_LAST_FERTILIZED,
+    CONF_LAST_REPOTTED,
+    CONF_MOISTURE_ENTITY,
+    CONF_MOISTURE_MIN,
+    DEFAULT_ANNOUNCE_TIME,
+    DEFAULT_COLD_LIMIT_C,
+    EVENT_FERTILIZED,
+    EVENT_REPOTTED,
+    PLACEMENT_OUTDOOR,
     CONF_PLACEMENT,
     CONF_PRECIP_ENTITY,
     CONF_RAIN_PROTECTED,
@@ -73,6 +87,29 @@ from .const import (
 
 CONF_NAME = "name"
 CONF_LINK_SPECIES = "link_species"
+SECTION_ADVANCED = "advanced"
+SECTION_ANNOUNCE = "announce"
+OUTDOOR_FIELDS = (CONF_RAIN_PROTECTED, CONF_HARDY, CONF_WEATHER_ENTITY, CONF_PRECIP_ENTITY)
+LAST_CARE = {
+    CONF_LAST_WATERED: EVENT_WATERED,
+    CONF_LAST_FERTILIZED: EVENT_FERTILIZED,
+    CONF_LAST_REPOTTED: EVENT_REPOTTED,
+}
+
+
+def _flatten(user_input: dict[str, Any], name: str) -> dict[str, Any]:
+    """Merge the fields of a form section into the other fields."""
+    data = dict(user_input)
+    data.update(data.pop(name, None) or {})
+    return data
+
+
+def _opt(defaults: dict[str, Any], key: str) -> vol.Optional:
+    """Optional field with the current value as suggestion."""
+    value = defaults.get(key)
+    if value in (None, ""):
+        return vol.Optional(key)
+    return vol.Optional(key, description={"suggested_value": value})
 
 
 def _select(options: list[str], key: str) -> selector.SelectSelector:
@@ -91,10 +128,7 @@ def _plant_schema(
     """Build the plant form; defaults are shown as suggested values."""
 
     def opt(key: str) -> vol.Optional:
-        value = defaults.get(key)
-        if value in (None, ""):
-            return vol.Optional(key)
-        return vol.Optional(key, description={"suggested_value": value})
+        return _opt(defaults, key)
 
     photo_fields: dict[Any, Any] = {
         vol.Optional(CONF_IMAGE_UPLOAD): selector.FileSelector(
@@ -139,21 +173,51 @@ def _plant_schema(
             ): selector.BooleanSelector(),
             opt(CONF_PURCHASE_DATE): selector.DateSelector(),
             opt(CONF_LAST_WATERED): selector.DateSelector(),
-            opt(CONF_ORIGIN): selector.TextSelector(),
+            opt(CONF_LAST_FERTILIZED): selector.DateSelector(),
+            opt(CONF_LAST_REPOTTED): selector.DateSelector(),
             opt(CONF_TOXICITY): _select(TOXICITY_LEVELS, "toxicity"),
-            opt(CONF_TEMP_ENTITY): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+            vol.Required(SECTION_ADVANCED, default={}): section(
+                vol.Schema(
+                    {
+                        opt(CONF_MOISTURE_ENTITY): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", device_class="moisture")
+                        ),
+                        opt(CONF_MOISTURE_MIN): selector.NumberSelector(
+                            selector.NumberSelectorConfig(
+                                min=0, max=100, step=1, unit_of_measurement="%",
+                                mode=selector.NumberSelectorMode.BOX,
+                            )
+                        ),
+                        opt(CONF_TEMP_ENTITY): selector.EntitySelector(
+                            selector.EntitySelectorConfig(
+                                domain="sensor", device_class="temperature"
+                            )
+                        ),
+                        opt(CONF_HUMIDITY_ENTITY): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
+                        ),
+                    }
+                ),
+                {"collapsed": True},
             ),
-            opt(CONF_HUMIDITY_ENTITY): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
-            ),
+        }
+    )
+
+
+def _outdoor_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Fields that only matter outside."""
+    return vol.Schema(
+        {
             vol.Required(
                 CONF_RAIN_PROTECTED, default=defaults.get(CONF_RAIN_PROTECTED, False)
             ): selector.BooleanSelector(),
-            opt(CONF_WEATHER_ENTITY): selector.EntitySelector(
+            vol.Required(
+                CONF_HARDY, default=defaults.get(CONF_HARDY, False)
+            ): selector.BooleanSelector(),
+            _opt(defaults, CONF_WEATHER_ENTITY): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="weather")
             ),
-            opt(CONF_PRECIP_ENTITY): selector.EntitySelector(
+            _opt(defaults, CONF_PRECIP_ENTITY): selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="precipitation_intensity"
                 )
@@ -196,6 +260,7 @@ class PlantCareOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         current = self.config_entry.options
         if user_input is not None:
+            user_input = _flatten(user_input, SECTION_ANNOUNCE)
             cleaned = {k: v for k, v in user_input.items() if v not in (None, "")}
             # An emptied field means "no terms" and switches the daily sync off.
             cleaned[CONF_SUGGEST_TERMS] = (user_input.get(CONF_SUGGEST_TERMS) or "").strip()
@@ -277,6 +342,55 @@ class PlantCareOptionsFlow(OptionsFlow):
                     ),
                     selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
                 ),
+                (
+                    vol.Optional(
+                        CONF_COLD_LIMIT,
+                        default=current.get(CONF_COLD_LIMIT, DEFAULT_COLD_LIMIT_C),
+                    ),
+                    selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=-10, max=20, step=0.5, unit_of_measurement="°C",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                ),
+                (
+                    vol.Required(SECTION_ANNOUNCE, default={}),
+                    section(
+                        vol.Schema(
+                            dict(
+                                [
+                                    opt(
+                                        CONF_ANNOUNCE_PLAYERS,
+                                        selector.EntitySelector(
+                                            selector.EntitySelectorConfig(
+                                                domain="media_player", multiple=True
+                                            )
+                                        ),
+                                    ),
+                                    opt(
+                                        CONF_ANNOUNCE_TTS,
+                                        selector.EntitySelector(
+                                            selector.EntitySelectorConfig(domain="tts")
+                                        ),
+                                    ),
+                                    (
+                                        vol.Optional(
+                                            CONF_ANNOUNCE_TIME,
+                                            description={
+                                                "suggested_value": current.get(
+                                                    CONF_ANNOUNCE_TIME, DEFAULT_ANNOUNCE_TIME
+                                                )
+                                            },
+                                        ),
+                                        selector.TimeSelector(),
+                                    ),
+                                ]
+                            )
+                        ),
+                        {"collapsed": True},
+                    ),
+                ),
                 opt(CONF_PLANTBOOK_ID, selector.TextSelector()),
                 (
                     vol.Optional(CONF_PLANTBOOK_SECRET),
@@ -299,6 +413,8 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         self._defaults: dict[str, Any] = {}
         self._results: dict[str, str] = {}
         self._edit: dict[str, Any] | None = None
+        self._edit_pid: str | None = None
+        self._new: dict[str, Any] | None = None
 
     def _plantbook(self):
         """Return the OpenPlantbook cache with a client, if credentials exist."""
@@ -393,26 +509,45 @@ class PlantSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Add a plant."""
         if user_input is not None:
-            data = dict(user_input)
-            title = data.pop(CONF_NAME)
-            upload = data.pop(CONF_IMAGE_UPLOAD, None)
-            if upload:
-                data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
-            data[CONF_CREATED_AT] = dt_util.now().date().isoformat()
-            if self._pid:
-                data[CONF_PLANTBOOK_PID] = self._pid
-            return self.async_create_entry(title=title, data=data)
+            data = _flatten(user_input, SECTION_ADVANCED)
+            if data.get(CONF_PLACEMENT) == PLACEMENT_OUTDOOR:
+                self._new = data
+                return await self.async_step_outdoor()
+            return await self._create(data)
         return self.async_show_form(
             step_id="details", data_schema=_plant_schema(self._defaults)
         )
 
-    def _last_watered(self, subentry: ConfigSubentry) -> str | None:
-        """Date of the last logged watering, else the date given when adding the plant."""
+    async def _create(self, data: dict[str, Any]) -> SubentryFlowResult:
+        """Create the plant."""
+        data = dict(data)
+        title = data.pop(CONF_NAME)
+        upload = data.pop(CONF_IMAGE_UPLOAD, None)
+        if upload:
+            data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
+        data[CONF_CREATED_AT] = dt_util.now().date().isoformat()
+        if self._pid:
+            data[CONF_PLANTBOOK_PID] = self._pid
+        return self.async_create_entry(title=title, data=data)
+
+    async def async_step_outdoor(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Rain and cold: only asked for plants outside."""
+        if user_input is not None:
+            if self._edit is not None:
+                return await self._save({**self._edit, **user_input}, self._edit_pid)
+            return await self._create({**(self._new or {}), **user_input})
+        defaults = self._get_reconfigure_subentry().data if self._edit is not None else {}
+        return self.async_show_form(step_id="outdoor", data_schema=_outdoor_schema(defaults))
+
+    def _last_date(self, subentry: ConfigSubentry, key: str) -> str | None:
+        """Date of the last logged care, else the date given in the form."""
         data = getattr(self._get_entry(), "runtime_data", None)
-        last = data.history.last(subentry.subentry_id, EVENT_WATERED) if data else None
+        last = data.history.last(subentry.subentry_id, LAST_CARE[key]) if data else None
         if last is not None:
             return dt_util.as_local(last).date().isoformat()
-        return subentry.data.get(CONF_LAST_WATERED)
+        return subentry.data.get(key)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -424,10 +559,10 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         defaults = {
             CONF_NAME: subentry.title,
             **subentry.data,
-            CONF_LAST_WATERED: self._last_watered(subentry),
+            **{key: self._last_date(subentry, key) for key in LAST_CARE},
         }
         if user_input is not None:
-            data = dict(user_input)
+            data = _flatten(user_input, SECTION_ADVANCED)
             link = data.pop(CONF_LINK_SPECIES, False)
             species = (data.get(CONF_SPECIES) or "").strip()
             changed = species.casefold() != (subentry.data.get(CONF_SPECIES) or "").casefold()
@@ -459,37 +594,48 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         )
 
     async def _finish_edit(self, data: dict[str, Any], pid: str | None) -> SubentryFlowResult:
-        """Save an edited plant, optionally linked to a species."""
+        """Save an edited plant; plants outside get one more step first."""
+        if data.get(CONF_PLACEMENT) == PLACEMENT_OUTDOOR:
+            self._edit, self._edit_pid = data, pid
+            return await self.async_step_outdoor()
+        return await self._save(data, pid)
+
+    async def _save(self, data: dict[str, Any], pid: str | None) -> SubentryFlowResult:
+        """Store the edited plant, optionally linked to a species."""
         subentry = self._get_reconfigure_subentry()
+        runtime = getattr(self._get_entry(), "runtime_data", None)
         data = dict(data)
         title = data.pop(CONF_NAME)
         upload = data.pop(CONF_IMAGE_UPLOAD, None)
         remove = data.pop(CONF_IMAGE_REMOVE, False)
-        old_image = subentry.data.get(CONF_IMAGE_ID)
-        if upload:
-            data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
-            await images.async_delete(self.hass, old_image)
-        elif remove:
-            await images.async_delete(self.hass, old_image)
-        elif old_image:
-            data[CONF_IMAGE_ID] = old_image
+        image = subentry.data.get(CONF_IMAGE_ID)
+        if upload:  # the previous photo stays in the diary
+            image = await images.async_store_upload(self.hass, upload)
+        elif remove and image and runtime is not None:
+            image = await runtime.photos.async_remove(subentry.subentry_id, image)
+        if image:
+            data[CONF_IMAGE_ID] = image
         data[CONF_CREATED_AT] = subentry.data.get(CONF_CREATED_AT)
         if pid:
             data[CONF_PLANTBOOK_PID] = pid
-        await self._correct_last_watered(subentry, data)
+        if runtime is not None:
+            for key in LAST_CARE:
+                await self._correct_last(runtime.history, subentry, data, key)
         return self.async_update_and_abort(self._get_entry(), subentry, title=title, data=data)
 
-    async def _correct_last_watered(self, subentry: ConfigSubentry, data: dict[str, Any]) -> None:
-        """A changed date corrects the history once waterings were logged."""
-        runtime = getattr(self._get_entry(), "runtime_data", None)
-        if runtime is None or runtime.history.last(subentry.subentry_id, EVENT_WATERED) is None:
+    async def _correct_last(
+        self, history: Any, subentry: ConfigSubentry, data: dict[str, Any], key: str
+    ) -> None:
+        """A changed date corrects the history once care was logged."""
+        event = LAST_CARE[key]
+        if history.last(subentry.subentry_id, event) is None:
             return  # nothing logged yet: the date in the plant data counts
-        given = data.pop(CONF_LAST_WATERED, None)
-        if subentry.data.get(CONF_LAST_WATERED):
-            data[CONF_LAST_WATERED] = subentry.data[CONF_LAST_WATERED]
-        if not given or given == self._last_watered(subentry):
+        given = data.pop(key, None)
+        if subentry.data.get(key):
+            data[key] = subentry.data[key]
+        if not given or given == self._last_date(subentry, key):
             return
         day = min(dt_util.parse_date(given), dt_util.now().date())
-        await runtime.history.async_correct_last(
-            subentry.subentry_id, EVENT_WATERED, dt_util.as_utc(dt_util.start_of_local_day(day))
+        await history.async_correct_last(
+            subentry.subentry_id, event, dt_util.as_utc(dt_util.start_of_local_day(day))
         )

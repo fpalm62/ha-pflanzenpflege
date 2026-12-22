@@ -33,6 +33,8 @@ log_care:
 
 send_reminders:
 
+announce:
+
 get_history:
   target:
     entity:

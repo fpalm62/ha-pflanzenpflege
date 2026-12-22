@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -156,11 +157,18 @@ async def test_no_climate_data_is_flagged(hass: HomeAssistant) -> None:
     assert attrs["climate_source"] == "none"
 
 
+OUTDOOR = ("rain_protected", "hardy", "weather_entity", "precipitation_entity")
+
+
 async def _add(hass: HomeAssistant, entry: MockConfigEntry, data: dict) -> str:
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, SUBENTRY_PLANT), context={"source": "user"}
     )
+    outside = {k: data.pop(k) for k in OUTDOOR if k in data} if data.get("placement") == "outdoor" else {}
+    data.pop("rain_protected", None)
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], data)
+    if result.get("step_id") == "outdoor":
+        result = await hass.config_entries.subentries.async_configure(result["flow_id"], outside)
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     return next(reversed(entry.subentries))
@@ -457,3 +465,199 @@ async def test_button_entities_carry_the_plant_name(hass: HomeAssistant) -> None
         if e.domain == "button"
     ]
     assert len(ids) == 7 and all("fern" in i for i in ids)
+
+
+async def test_last_fertilized_and_repotted_on_create(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    day = dt_util.now().date() - timedelta(days=40)
+    sid = await _add(
+        hass, entry,
+        {"name": "A", **BASE, "last_fertilized": day.isoformat(), "last_repotted": day.isoformat()},
+    )
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+    for kind in ("fertilizing", "repotting"):
+        assert dt_util.as_local(manager._last(plant, kind)).date() == day
+    # editing corrects the history as soon as something was logged
+    await manager.async_care(sid, "fertilized")
+    await _edit(hass, entry, sid, {"name": "A", **BASE, "last_fertilized": day.isoformat()})
+    last = entry.runtime_data.history.last(sid, "fertilized")
+    assert dt_util.as_local(last).date() == day
+
+
+async def test_soil_moisture_decides(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    today = dt_util.now().date()
+    hass.states.async_set("sensor.soil", "45", {"device_class": "moisture"})
+    sid = await _add(
+        hass, entry,
+        {"name": "A", **BASE, "last_watered": (today - timedelta(days=30)).isoformat(),
+         "advanced": {"moisture_entity": "sensor.soil", "moisture_min_pct": 25}},
+    )
+    manager = entry.runtime_data.manager
+    plant = manager.plants()[0]
+
+    def due():
+        return dt_util.as_local(manager.status(plant, "watering").due).date()
+
+    assert due() == today + timedelta(days=1)  # overdue by the calendar, but still moist
+    hass.states.async_set("sensor.soil", "20", {"device_class": "moisture"})
+    await hass.async_block_till_done()
+    assert due() == today
+    await manager.async_care(sid, "watered")
+    assert due() > today  # the sensor may still report dry right after watering
+    hass.states.async_set("sensor.soil", "unavailable")
+    assert "soil_moisture_pct" not in manager.status(plant, "watering").attributes
+    # dry long before the computed date
+    await manager.async_undo(sid, "watering")
+    await manager.history.async_add(sid, "watered", when=dt_util.utcnow() - timedelta(days=1))
+    assert due() > today
+    hass.states.async_set("sensor.soil", "10", {"device_class": "moisture"})
+    assert due() == today
+
+
+async def test_cold_warning_only_once_and_not_for_hardy(hass: HomeAssistant) -> None:
+    calls = []
+
+    async def _notify(call):
+        calls.append(call.data)
+
+    hass.services.async_register("notify", "mobile_app_phone", _notify)
+    hass.states.async_set("weather.test", "sunny", {"temperature": 35.6, "temperature_unit": "°F"})
+    entry = await _setup(hass)
+    hass.config_entries.async_update_entry(entry, options={"notify_services": ["mobile_app_phone"]})
+    await hass.async_block_till_done()
+    outside = {**BASE, "placement": "outdoor", "weather_entity": "weather.test"}
+    await _add(hass, entry, {"name": "Olive", **outside})
+    await _add(hass, entry, {"name": "Heather", **outside, "hardy": True})
+    await entry.runtime_data.manager.async_tick()
+    notifier = entry.runtime_data.notifier
+    await notifier.async_send_cold()
+    await notifier.async_send_cold()
+    cold = [c for c in calls if c.get("data", {}).get("tag") == "pflanzenpflege_cold"]
+    assert len(cold) == 1
+    assert "Olive" in cold[0]["message"] and "Heather" not in cold[0]["message"]
+    assert "2 °C" in cold[0]["message"]
+
+
+async def test_vacation_plan_and_pause(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    today = dt_util.now().date()
+    await _add(hass, entry, {"name": "A", **BASE, "last_watered": (today - timedelta(days=60)).isoformat()})
+    ws = await hass_ws_client(hass)
+    start, end = today + timedelta(days=2), today + timedelta(days=40)
+    period = {"start": start.isoformat(), "end": end.isoformat()}
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/vacation_plan", **period})
+    plan = (await ws.receive_json())["result"]
+    assert plan["before"][0]["tasks"][0]["dates"] == [today.isoformat()]
+    dates = plan["during"][0]["tasks"][0]["dates"]
+    assert len(dates) >= 2 and all(period["start"] <= d <= period["end"] for d in dates)
+
+    manager = entry.runtime_data.manager
+    await ws.send_json({"id": 2, "type": "pflanzenpflege/vacation_set", **period, "pause": True})
+    assert (await ws.receive_json())["success"]
+    assert manager.vacation.current()["pause"] and not manager.vacation.paused()
+    await manager.vacation.async_set(today, end, True)
+    assert manager.vacation.paused()
+    await ws.send_json({"id": 3, "type": "pflanzenpflege/vacation_plan", "start": period["end"], "end": period["start"]})
+    assert (await ws.receive_json())["error"]["code"] == "invalid_period"
+    await ws.send_json({"id": 4, "type": "pflanzenpflege/vacation_set"})
+    assert (await ws.receive_json())["result"] == {"vacation": None}
+
+
+async def test_add_plant_from_card(hass: HomeAssistant, hass_ws_client, hass_admin_user) -> None:
+    entry = await _setup(hass)
+    area = ar.async_get(hass).async_create("Room")
+    ws = await hass_ws_client(hass)
+    message = {"type": "pflanzenpflege/plant_add", "name": " Fern ", "area": area.id, "light": "low"}
+    await ws.send_json({"id": 1, **message})
+    res = await ws.receive_json()
+    assert res["success"], res
+    await hass.async_block_till_done()
+    sub = entry.subentries[res["result"]["plant_id"]]
+    assert sub.title == "Fern" and sub.data["water_need"] == "moderate" and sub.data["created_at"]
+    assert entry.runtime_data.manager.plants()[0].light == "low"
+    await ws.send_json({"id": 2, **message, "area": "missing"})
+    assert (await ws.receive_json())["error"]["code"] == "not_found"
+    hass_admin_user.groups = []
+    await ws.send_json({"id": 3, **message})
+    assert (await ws.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_card_gets_an_answer_while_reloading(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    ws = await hass_ws_client(hass)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/undo", "plant_id": "x", "kind": "watering"})
+    assert (await ws.receive_json())["error"]["code"] == "not_loaded"
+
+
+async def test_photo_diary(
+    hass: HomeAssistant, hass_ws_client, hass_client_no_auth, tmp_path, monkeypatch
+) -> None:
+    import contextlib
+
+    from PIL import Image
+
+    from custom_components.pflanzenpflege import images
+
+    good, bad = tmp_path / "good.png", tmp_path / "bad.png"
+    Image.new("RGB", (20, 10), "green").save(good)
+    bad.write_bytes(b"no image")
+    monkeypatch.setattr(
+        images, "process_uploaded_file",
+        lambda _hass, name: contextlib.nullcontext(good if name == "good" else bad),
+    )
+    entry = await _setup(hass)
+    sid = await _add(hass, entry, {"name": "A", **BASE})
+    ws = await hass_ws_client(hass)
+    ids = []
+    for number in (1, 2):
+        await ws.send_json(
+            {"id": number, "type": "pflanzenpflege/photo_add", "plant_id": sid, "file_id": "good"}
+        )
+        photos = (await ws.receive_json())["result"]
+        assert len(photos) == number
+        ids.append(photos[0]["id"])
+        await hass.async_block_till_done()
+        assert entry.subentries[sid].data["image_id"] == ids[-1]
+    client = await hass_client_no_auth()
+    assert (await client.get(photos[0]["url"])).status == 200
+    assert (await client.get(photos[0]["url"].split("?")[0])).status == 401
+
+    await ws.send_json({"id": 3, "type": "pflanzenpflege/photo_add", "plant_id": sid, "file_id": "bad"})
+    assert (await ws.receive_json())["error"]["code"] == "invalid_photo"
+    await ws.send_json(
+        {"id": 4, "type": "pflanzenpflege/photo_delete", "plant_id": sid, "image_id": ids[1]}
+    )
+    assert [p["id"] for p in (await ws.receive_json())["result"]] == [ids[0]]
+    await hass.async_block_till_done()
+    assert entry.subentries[sid].data["image_id"] == ids[0]
+    assert not images.image_path(hass, ids[1]).exists()
+    # removing the photo in the form falls back to the previous one, here: none
+    await _edit(hass, entry, sid, {"name": "A", **BASE, "remove_photo": True})
+    assert "image_id" not in entry.subentries[sid].data
+
+
+async def test_announcement(hass: HomeAssistant) -> None:
+    calls = []
+
+    async def _speak(call):
+        calls.append(call.data)
+
+    hass.services.async_register("tts", "speak", _speak)
+    entry = await _setup(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {"announce": {"announce_players": ["media_player.kitchen"], "announce_tts": "tts.voice"}},
+    )
+    await hass.async_block_till_done()
+    assert entry.options["announce_players"] == ["media_player.kitchen"]
+    await hass.services.async_call(DOMAIN, "announce", blocking=True)
+    assert not calls  # nothing due
+    day = dt_util.now().date() - timedelta(days=60)
+    await _add(hass, entry, {"name": "Fern", **BASE, "last_watered": day.isoformat()})
+    await hass.services.async_call(DOMAIN, "announce", blocking=True)
+    assert calls[0]["media_player_entity_id"] == ["media_player.kitchen"]
+    assert "One plant" in calls[0]["message"] and "Fern water" in calls[0]["message"]

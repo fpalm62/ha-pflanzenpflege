@@ -177,6 +177,21 @@ def next_repotting(last: datetime) -> datetime:
     return _in_season(last + timedelta(days=REPOT_INTERVAL_DAYS), REPOT_MONTHS)
 
 
+def apply_soil_moisture(
+    due: datetime, now: datetime, moisture_pct: float, min_pct: float, settled: bool
+) -> tuple[datetime, str]:
+    """Let a soil moisture reading correct the computed watering date.
+
+    Dry soil makes the plant due today, moist soil moves a due watering to
+    tomorrow. Right after watering ("not settled") a dry reading is ignored,
+    because sensors need time to react.
+    """
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if moisture_pct <= min_pct:
+        return (today, "dry") if settled else (due, "settling")
+    return max(due, today + timedelta(days=1)), "moist"
+
+
 MAX_RAIN_POSTPONE_DAYS = 2.0
 
 

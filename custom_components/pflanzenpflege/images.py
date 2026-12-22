@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from pathlib import Path
 
@@ -69,7 +70,8 @@ async def async_prune(hass: HomeAssistant, keep: set[str]) -> None:
         if not folder.is_dir():
             return
         for file in folder.glob("*.jpg"):
-            if file.stem not in keep:
+            # A photo that is just being added is not linked to its plant yet.
+            if file.stem not in keep and time.time() - file.stat().st_mtime > 3600:
                 file.unlink(missing_ok=True)
 
     await hass.async_add_executor_job(_run)

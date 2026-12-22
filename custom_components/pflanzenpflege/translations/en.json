@@ -31,17 +31,30 @@
             "drainage": "Drainage hole",
             "purchase_date": "Purchase date",
             "last_watered": "Last watered",
-            "origin": "Origin",
+            "last_fertilized": "Last fertilized",
+            "last_repotted": "Last repotted",
             "toxicity": "Toxicity",
             "water_need": "Water need",
-            "temperature_entity": "Temperature sensor (optional, else area)",
-            "humidity_entity": "Humidity sensor (optional, else area)",
             "placement": "Placement",
-            "rain_protected": "Rain protected (covered)",
-            "weather_entity": "Weather (optional, outdoor only)",
-            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)",
             "photo": "Photo (optional)",
             "remove_photo": "Remove photo"
+          },
+          "data_description": {
+            "last_watered": "If care was already logged, a changed date corrects the history."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Own sensors (optional)",
+              "data": {
+                "moisture_entity": "Soil moisture sensor",
+                "moisture_min_pct": "Water at soil moisture",
+                "temperature_entity": "Temperature sensor (otherwise area)",
+                "humidity_entity": "Humidity sensor (otherwise area)"
+              },
+              "data_description": {
+                "moisture_min_pct": "Leave empty for the value of the species, otherwise 20 %."
+              }
+            }
           }
         },
         "details": {
@@ -57,22 +70,41 @@
             "drainage": "Drainage hole",
             "purchase_date": "Purchase date",
             "last_watered": "Last watered",
-            "origin": "Origin",
+            "last_fertilized": "Last fertilized",
+            "last_repotted": "Last repotted",
             "toxicity": "Toxicity",
             "water_need": "Water need",
-            "temperature_entity": "Temperature sensor (optional, else area)",
-            "humidity_entity": "Humidity sensor (optional, else area)",
             "placement": "Placement",
-            "rain_protected": "Rain protected (covered)",
-            "weather_entity": "Weather (optional, outdoor only)",
-            "precipitation_entity": "Rain intensity mm/h (optional, outdoor only)",
             "photo": "Photo (optional)"
+          },
+          "sections": {
+            "advanced": {
+              "name": "Own sensors (optional)",
+              "data": {
+                "moisture_entity": "Soil moisture sensor",
+                "moisture_min_pct": "Water at soil moisture",
+                "temperature_entity": "Temperature sensor (otherwise area)",
+                "humidity_entity": "Humidity sensor (otherwise area)"
+              },
+              "data_description": {
+                "moisture_min_pct": "Leave empty for the value of the species, otherwise 20 %."
+              }
+            }
           }
         },
         "pick": {
           "title": "Choose species",
           "data": {
             "pid": "Result"
+          }
+        },
+        "outdoor": {
+          "title": "Plant outside",
+          "data": {
+            "rain_protected": "Rain protected (covered)",
+            "hardy": "Hardy (no cold warning)",
+            "weather_entity": "Weather (optional)",
+            "precipitation_entity": "Rain intensity mm/h (optional)"
           }
         }
       },
@@ -123,6 +155,12 @@
       },
       "fertilizer_too_late": {
         "name": "Fertilizing too late"
+      },
+      "hydro_watered": {
+        "name": "Water refilled"
+      },
+      "hydro_fertilized": {
+        "name": "Solution replaced"
       }
     },
     "image": {
@@ -223,6 +261,10 @@
           "name": "Types"
         }
       }
+    },
+    "announce": {
+      "name": "Announce",
+      "description": "Announces the due care tasks on the selected speakers now."
     }
   },
   "options": {
@@ -237,12 +279,24 @@
           "notify_services": "Notify services for reminders",
           "notify_time": "Time of the daily reminder",
           "suggestion_terms": "Search terms for the daily suggestion list (comma separated, at most 100 requests per day)",
-          "notify_feedback": "Ask after watering whether the timing was right"
+          "notify_feedback": "Ask after watering whether the timing was right",
+          "cold_limit_c": "Cold warning for plants outside below"
         },
         "data_description": {
           "plantbook_client_id": "You create the credentials yourself at open.plantbook.io. They are stored only in Home Assistant. Check OpenPlantbook's terms of use first.",
           "plantbook_client_secret": "Leave empty to keep the stored secret.",
-          "suggestion_terms": "Leave empty to switch the daily sync off."
+          "suggestion_terms": "Leave empty to switch the daily sync off.",
+          "cold_limit_c": "Applies to plants whose species has no known minimum temperature."
+        },
+        "sections": {
+          "announce": {
+            "name": "Announcement on speakers (optional)",
+            "data": {
+              "announce_players": "Speakers",
+              "announce_tts": "Text-to-speech",
+              "announce_time": "Time of the announcement"
+            }
+          }
         }
       }
     },

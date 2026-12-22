@@ -4,6 +4,28 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.13.0] - 2026-12-22
+
+### Neu
+- **Gießrunde** in der Raumkarte: alle fälligen Pflanzen Raum für Raum abhaken
+- **Pflanze in der Karte anlegen** mit Artsuche und Foto, "Speichern und nächste" für viele Pflanzen hintereinander (nur Administrator:innen)
+- **Urlaubsmodus:** Vorschau der fälligen Pflege, Liste zum Teilen für die Vertretung, Erinnerungen auf Wunsch pausieren
+- **Fototagebuch:** mehrere Fotos pro Pflanze mit Datum, das neueste ist das Titelbild
+- **Bodenfeuchtesensor** pro Pflanze: Trockene Erde macht das Gießen fällig, feuchte verschiebt es
+- **Kältewarnung** per Push für Pflanzen draußen, die nicht winterhart sind
+- **Ansage** der fälligen Pflege über Lautsprecher (z. B. Sonos) und Service `pflanzenpflege.announce`
+- "Zuletzt gedüngt" und "Zuletzt umgetopft" im Formular
+- Giftigkeit im Detailfenster
+
+### Geändert
+- Formular: Regenschutz, Wetter und Regensensor werden nur noch bei Pflanzen draußen abgefragt, eigene Sensoren stehen in einem eingeklappten Abschnitt, das Feld "Herkunft" entfällt
+- Hydro-Pflanzen: Buttons heißen "Wasser nachgefüllt" und "Lösung gewechselt"
+- Ein neues Foto ersetzt das alte nicht mehr, das alte bleibt im Fototagebuch
+
+### Behoben
+- Kartenbuttons bekommen auch während eines Neuladens der Integration eine Antwort, statt zu hängen
+- Browser und App laden die Karten nach einem Update neu
+
 ## [0.12.1] - 2026-12-22
 
 ### Behoben

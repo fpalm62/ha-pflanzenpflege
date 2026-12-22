@@ -11,7 +11,6 @@ from .const import (
     CONF_CREATED_AT,
     CONF_DRAINAGE,
     CONF_LIGHT,
-    CONF_ORIGIN,
     CONF_PLACEMENT,
     CONF_PRECIP_ENTITY,
     CONF_RAIN_PROTECTED,
@@ -19,7 +18,12 @@ from .const import (
     CONF_POT_DIAMETER,
     CONF_POT_MATERIAL,
     CONF_IMAGE_ID,
+    CONF_HARDY,
+    CONF_LAST_FERTILIZED,
+    CONF_LAST_REPOTTED,
     CONF_LAST_WATERED,
+    CONF_MOISTURE_ENTITY,
+    CONF_MOISTURE_MIN,
     CONF_PLANTBOOK_PID,
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
@@ -45,10 +49,11 @@ class Plant:
     substrate: str | None = None
     drainage: bool = True
     purchase_date: date | None = None
-    origin: str | None = None
     toxicity: str | None = None
     created_at: date | None = None
     last_watered: date | None = None
+    last_fertilized: date | None = None
+    last_repotted: date | None = None
     water_need: str = "moderate"
     temperature_entity: str | None = None
     humidity_entity: str | None = None
@@ -58,6 +63,9 @@ class Plant:
     precipitation_entity: str | None = None
     plantbook_pid: str | None = None
     image_id: str | None = None
+    moisture_entity: str | None = None
+    moisture_min_pct: float | None = None
+    hardy: bool = False
 
     @classmethod
     def from_subentry(cls, plant_id: str, title: str, data: dict[str, Any]) -> Plant:
@@ -73,10 +81,11 @@ class Plant:
             substrate=data.get(CONF_SUBSTRATE),
             drainage=data.get(CONF_DRAINAGE, True),
             purchase_date=_parse_date(data.get(CONF_PURCHASE_DATE)),
-            origin=data.get(CONF_ORIGIN) or None,
             toxicity=data.get(CONF_TOXICITY),
             created_at=_parse_date(data.get(CONF_CREATED_AT)),
             last_watered=_parse_date(data.get(CONF_LAST_WATERED)),
+            last_fertilized=_parse_date(data.get(CONF_LAST_FERTILIZED)),
+            last_repotted=_parse_date(data.get(CONF_LAST_REPOTTED)),
             water_need=data.get(CONF_WATER_NEED) or "moderate",
             temperature_entity=data.get(CONF_TEMP_ENTITY) or None,
             humidity_entity=data.get(CONF_HUMIDITY_ENTITY) or None,
@@ -86,6 +95,9 @@ class Plant:
             precipitation_entity=data.get(CONF_PRECIP_ENTITY) or None,
             plantbook_pid=data.get(CONF_PLANTBOOK_PID) or None,
             image_id=data.get(CONF_IMAGE_ID) or None,
+            moisture_entity=data.get(CONF_MOISTURE_ENTITY) or None,
+            moisture_min_pct=data.get(CONF_MOISTURE_MIN),
+            hardy=bool(data.get(CONF_HARDY, False)),
         )
 
 

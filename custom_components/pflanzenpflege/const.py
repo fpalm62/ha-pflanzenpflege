@@ -14,7 +14,11 @@ CONF_SUBSTRATE = "substrate"
 CONF_DRAINAGE = "drainage"
 CONF_PURCHASE_DATE = "purchase_date"
 CONF_LAST_WATERED = "last_watered"
-CONF_ORIGIN = "origin"
+CONF_LAST_FERTILIZED = "last_fertilized"
+CONF_LAST_REPOTTED = "last_repotted"
+CONF_MOISTURE_ENTITY = "moisture_entity"
+CONF_MOISTURE_MIN = "moisture_min_pct"
+CONF_HARDY = "hardy"
 CONF_TOXICITY = "toxicity"
 CONF_CREATED_AT = "created_at"
 CONF_WATER_NEED = "water_need"
@@ -88,3 +92,17 @@ DEFAULT_SUGGEST_TERMS = (
 CONF_NOTIFY_FEEDBACK = "notify_feedback"
 EVENT_FEEDBACK_EARLY = "feedback_too_early"
 EVENT_FEEDBACK_LATE = "feedback_too_late"
+
+CONF_COLD_LIMIT = "cold_limit_c"
+DEFAULT_COLD_LIMIT_C = 5.0
+COLD_REPEAT_DAYS = 7  # warn again about the same plant after this time
+EVENT_COLD_WARNING = "cold_warning"
+
+DEFAULT_MOISTURE_MIN_PCT = 20.0
+MOISTURE_MAX_AGE_HOURS = 24  # older readings are ignored
+MOISTURE_SETTLE_HOURS = 12  # ignore "dry" right after watering
+
+CONF_ANNOUNCE_PLAYERS = "announce_players"
+CONF_ANNOUNCE_TTS = "announce_tts"
+CONF_ANNOUNCE_TIME = "announce_time"
+DEFAULT_ANNOUNCE_TIME = "18:00:00"

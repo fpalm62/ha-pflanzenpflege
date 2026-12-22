@@ -31,17 +31,30 @@
             "drainage": "Abflussloch",
             "purchase_date": "Kaufdatum",
             "last_watered": "Zuletzt gegossen",
-            "origin": "Herkunft",
+            "last_fertilized": "Zuletzt gedüngt",
+            "last_repotted": "Zuletzt umgetopft",
             "toxicity": "Giftigkeit",
             "water_need": "Wasserbedarf",
-            "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
-            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)",
             "placement": "Standort",
-            "rain_protected": "Regengeschützt (überdacht)",
-            "weather_entity": "Wetter (optional, nur draußen)",
-            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)",
             "photo": "Foto (optional)",
             "remove_photo": "Foto entfernen"
+          },
+          "data_description": {
+            "last_watered": "Wenn schon Pflege eingetragen ist, korrigiert ein geändertes Datum den Verlauf."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Eigene Sensoren (optional)",
+              "data": {
+                "moisture_entity": "Bodenfeuchtesensor",
+                "moisture_min_pct": "Gießen ab Bodenfeuchte",
+                "temperature_entity": "Temperatursensor (sonst Bereich)",
+                "humidity_entity": "Luftfeuchtesensor (sonst Bereich)"
+              },
+              "data_description": {
+                "moisture_min_pct": "Leer lassen für den Wert der Art, sonst 20 %."
+              }
+            }
           }
         },
         "details": {
@@ -57,22 +70,41 @@
             "drainage": "Abflussloch",
             "purchase_date": "Kaufdatum",
             "last_watered": "Zuletzt gegossen",
-            "origin": "Herkunft",
+            "last_fertilized": "Zuletzt gedüngt",
+            "last_repotted": "Zuletzt umgetopft",
             "toxicity": "Giftigkeit",
             "water_need": "Wasserbedarf",
-            "temperature_entity": "Temperatursensor (optional, sonst Bereich)",
-            "humidity_entity": "Feuchtesensor (optional, sonst Bereich)",
             "placement": "Standort",
-            "rain_protected": "Regengeschützt (überdacht)",
-            "weather_entity": "Wetter (optional, nur draußen)",
-            "precipitation_entity": "Regenintensität mm/h (optional, nur draußen)",
             "photo": "Foto (optional)"
+          },
+          "sections": {
+            "advanced": {
+              "name": "Eigene Sensoren (optional)",
+              "data": {
+                "moisture_entity": "Bodenfeuchtesensor",
+                "moisture_min_pct": "Gießen ab Bodenfeuchte",
+                "temperature_entity": "Temperatursensor (sonst Bereich)",
+                "humidity_entity": "Luftfeuchtesensor (sonst Bereich)"
+              },
+              "data_description": {
+                "moisture_min_pct": "Leer lassen für den Wert der Art, sonst 20 %."
+              }
+            }
           }
         },
         "pick": {
           "title": "Art wählen",
           "data": {
             "pid": "Treffer"
+          }
+        },
+        "outdoor": {
+          "title": "Pflanze draußen",
+          "data": {
+            "rain_protected": "Regengeschützt (überdacht)",
+            "hardy": "Winterhart (keine Kältewarnung)",
+            "weather_entity": "Wetter (optional)",
+            "precipitation_entity": "Regenintensität mm/h (optional)"
           }
         }
       },
@@ -123,6 +155,12 @@
       },
       "fertilizer_too_late": {
         "name": "Düngen zu spät"
+      },
+      "hydro_watered": {
+        "name": "Wasser nachgefüllt"
+      },
+      "hydro_fertilized": {
+        "name": "Lösung gewechselt"
       }
     },
     "image": {
@@ -223,6 +261,10 @@
           "name": "Arten"
         }
       }
+    },
+    "announce": {
+      "name": "Ansage starten",
+      "description": "Sagt die fälligen Pflegeaufgaben sofort über die gewählten Lautsprecher an."
     }
   },
   "options": {
@@ -237,12 +279,24 @@
           "notify_services": "Benachrichtigungsdienste für Erinnerungen",
           "notify_time": "Uhrzeit der täglichen Erinnerung",
           "suggestion_terms": "Suchbegriffe für die tägliche Vorauswahl (Komma getrennt, max. 100 Anfragen pro Tag)",
-          "notify_feedback": "Nach dem Gießen fragen, ob der Termin gepasst hat"
+          "notify_feedback": "Nach dem Gießen fragen, ob der Termin gepasst hat",
+          "cold_limit_c": "Kältewarnung für Pflanzen draußen unter"
         },
         "data_description": {
           "plantbook_client_id": "Zugangsdaten erzeugst du selbst auf open.plantbook.io. Sie werden nur in Home Assistant gespeichert. Prüfe vorher die Nutzungsbedingungen von OpenPlantbook.",
           "plantbook_client_secret": "Leer lassen, um das gespeicherte Secret zu behalten.",
-          "suggestion_terms": "Leer lassen, um den täglichen Abgleich abzuschalten."
+          "suggestion_terms": "Leer lassen, um den täglichen Abgleich abzuschalten.",
+          "cold_limit_c": "Gilt für Pflanzen, zu deren Art keine Mindesttemperatur bekannt ist."
+        },
+        "sections": {
+          "announce": {
+            "name": "Ansage über Lautsprecher (optional)",
+            "data": {
+              "announce_players": "Lautsprecher",
+              "announce_tts": "Sprachausgabe (TTS)",
+              "announce_time": "Uhrzeit der Ansage"
+            }
+          }
         }
       }
     },

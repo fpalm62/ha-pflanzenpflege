@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .care import (
+    apply_soil_moisture,
     FERTILIZING_MONTHS,
     WateringResult,
     apply_rain_postponement,
@@ -25,8 +26,16 @@ from .care import (
 )
 from .climate import ClimateTracker, resolve_sources
 from .const import (
+    COLD_REPEAT_DAYS,
+    CONF_COLD_LIMIT,
+    DEFAULT_COLD_LIMIT_C,
+    DEFAULT_MOISTURE_MIN_PCT,
+    EVENT_COLD_WARNING,
+    MOISTURE_MAX_AGE_HOURS,
+    MOISTURE_SETTLE_HOURS,
     CONF_DEFAULT_PRECIP,
     CONF_DEFAULT_WEATHER,
+    CONF_IMAGE_ID,
     CONF_SUGGEST_TERMS,
     DEFAULT_SUGGEST_TERMS,
     DOMAIN,
@@ -47,8 +56,10 @@ from .const import (
 from .history import HistoryStore
 from .learning import TOO_EARLY, LearningStore
 from .model import Plant
-from .plantbook import PlantbookCache, care_texts, extra_fields, species_hints
+from .photos import PHOTO_URL, PhotoStore
+from .plantbook import PlantbookCache, number, care_texts, extra_fields, species_hints
 from .rain import RainTracker
+from .vacation import VacationStore
 from .weather import WeatherWatcher, is_raining_now
 
 KIND_WATERING = "watering"
@@ -104,6 +115,8 @@ class PlantCareManager:
         weather: WeatherWatcher,
         plantbook: PlantbookCache,
         learning: LearningStore,
+        photos: PhotoStore,
+        vacation: VacationStore,
     ) -> None:
         self.hass = hass
         self.entry = entry
@@ -113,6 +126,9 @@ class PlantCareManager:
         self.weather = weather
         self.plantbook = plantbook
         self.learning = learning
+        self.photos = photos
+        self.vacation = vacation
+        self._moisture_state: dict[str, bool | None] = {}
         self._pictures: dict[str, tuple[datetime, str]] = {}
 
     # --- lookup -----------------------------------------------------------
@@ -163,13 +179,12 @@ class PlantCareManager:
         return {e for p in self.plants() if (e := self.precipitation_entity(p))}
 
     def tracked_weather_entities(self) -> set[str]:
-        """All weather entities used for rain outlooks."""
-        return {
-            e
-            for p in self.plants()
-            if p.placement == PLACEMENT_OUTDOOR and not p.rain_protected
-            if (e := self.weather_entity(p))
-        }
+        """All weather entities used for the rain and cold outlook."""
+        return {e for p in self.plants() if (e := self.weather_entity(p))}
+
+    def tracked_moisture_entities(self) -> set[str]:
+        """All soil moisture sensors in use."""
+        return {p.moisture_entity for p in self.plants() if p.moisture_entity}
 
     # --- computation ------------------------------------------------------
     def _rain_protected(self, plant: Plant) -> bool:
@@ -189,7 +204,13 @@ class PlantCareManager:
             t = self.history.last(plant.plant_id, EVENT_REPOTTED)
             if t is not None:
                 return t
-            start = plant.purchase_date or plant.created_at or dt_util.now().date()
+            start = (
+                plant.last_repotted
+                or plant.purchase_date
+                or plant.created_at
+                or dt_util.now().date()
+            )
+            start = min(start, dt_util.now().date())
             return dt_util.start_of_local_day(start)
         else:
             t = self.history.last(plant.plant_id, EVENT_FERTILIZED)
@@ -197,9 +218,62 @@ class PlantCareManager:
         if times:
             return max(times)
         start = plant.created_at or dt_util.now().date()
-        if kind == KIND_WATERING and plant.last_watered:
-            start = min(plant.last_watered, dt_util.now().date())
+        given = plant.last_watered if kind == KIND_WATERING else plant.last_fertilized
+        if given:
+            start = min(given, dt_util.now().date())
         return dt_util.start_of_local_day(start)
+
+    def moisture(self, plant: Plant) -> tuple[float, float] | None:
+        """Current soil moisture and lower limit; None without a usable reading."""
+        if not plant.moisture_entity or is_hydro(plant):
+            return None
+        state = self.hass.states.get(plant.moisture_entity)
+        if state is None:
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        age = dt_util.utcnow() - state.last_reported
+        if not 0 <= value <= 100 or age > timedelta(hours=MOISTURE_MAX_AGE_HOURS):
+            return None
+        limit = plant.moisture_min_pct
+        if limit is None:
+            limit = number((self.plantbook.get(plant.plantbook_pid) or {}).get("min_soil_moist"))
+        return value, DEFAULT_MOISTURE_MIN_PCT if limit is None else limit
+
+    def moisture_changed(self) -> bool:
+        """True if a plant went from moist to dry or back since the last call."""
+        now = {}
+        for plant in self.plants():
+            reading = self.moisture(plant)
+            now[plant.plant_id] = None if reading is None else reading[0] <= reading[1]
+        changed = now != self._moisture_state
+        self._moisture_state = now
+        return changed
+
+    def cold_expected(self, plant: Plant) -> float | None:
+        """Expected low in °C if it is too cold outside for the plant."""
+        if plant.placement != PLACEMENT_OUTDOOR or plant.hardy:
+            return None
+        low = self.weather.lowest_temperature(self.weather_entity(plant))
+        if low is None:
+            return None
+        limit = number((self.plantbook.get(plant.plantbook_pid) or {}).get("min_temp"))
+        if limit is None:
+            limit = float(self.entry.options.get(CONF_COLD_LIMIT, DEFAULT_COLD_LIMIT_C))
+        return low if low < limit else None
+
+    def cold_to_warn(self) -> list[tuple[Plant, float]]:
+        """Plants to bring inside that were not mentioned within the last days."""
+        since = dt_util.utcnow() - timedelta(days=COLD_REPEAT_DAYS)
+        rows = []
+        for plant in self.plants():
+            low = self.cold_expected(plant)
+            last = self.history.last(plant.plant_id, EVENT_COLD_WARNING)
+            if low is not None and (last is None or last < since):
+                rows.append((plant, low))
+        return rows
 
     def status(self, plant: Plant, kind: str) -> CareStatus:
         """Compute the status for one plant and kind of care."""
@@ -252,7 +326,18 @@ class PlantCareManager:
             texts = care_texts(detail)
             if texts:
                 attrs["species_care"] = texts
-        due, postponed = apply_rain_postponement(original_due, now, rain_expected)
+        postponed = False
+        if (moisture := self.moisture(plant)) is not None:
+            # A measured value beats the forecast.
+            settled = now - last > timedelta(hours=MOISTURE_SETTLE_HOURS)
+            due, decision = apply_soil_moisture(original_due, now, *moisture, settled)
+            attrs.update(
+                soil_moisture_pct=moisture[0],
+                soil_moisture_min_pct=moisture[1],
+                soil_moisture_state=decision,
+            )
+        else:
+            due, postponed = apply_rain_postponement(original_due, now, rain_expected)
 
         attrs.update(
             overdue=due < now,
@@ -277,6 +362,7 @@ class PlantCareManager:
                 rain_expected=rain_expected,
                 postponed_for_rain=postponed,
                 rain_mm_24h=self.rain.mm_24h(self.precipitation_entity(plant)),
+                cold_expected_c=self.cold_expected(plant),
             )
             if postponed:
                 attrs["original_due"] = original_due.isoformat()
@@ -404,6 +490,11 @@ class PlantCareManager:
                     "picture": self.plant_picture(plant),
                     "tasks": tasks,
                     "can_undo": {kind: self.can_undo(plant.plant_id, kind) for kind in KINDS},
+                    "hydro": is_hydro(plant),
+                    "toxicity": plant.toxicity,
+                    "moisture": info.get("soil_moisture_pct"),
+                    "cold": self.cold_expected(plant),
+                    "photos": len(self.photos.photos(plant.plant_id)),
                     "hints": info.get("species_hints") or {},
                     "care": info.get("species_care") or {},
                     "health": [
@@ -429,6 +520,29 @@ class PlantCareManager:
         """Latest pest, illness and check entries of a plant (newest first)."""
         rows = [e for e in self.history.events(plant_id) if e["type"] in HEALTH_EVENTS]
         return list(reversed(rows))[:limit]
+
+    def photo_list(self, plant_id: str) -> list[dict[str, Any]]:
+        """Diary photos, newest first, with signed URLs."""
+        return [
+            {
+                **row,
+                "url": async_sign_path(
+                    self.hass,
+                    PHOTO_URL.format(image_id=row["id"]),
+                    PICTURE_VALID,
+                    use_content_user=True,
+                ),
+            }
+            for row in reversed(self.photos.photos(plant_id))
+        ]
+
+    def set_cover(self, plant_id: str, image_id: str | None) -> None:
+        """Change the main photo of a plant."""
+        sub = self.entry.subentries[plant_id]
+        data = {k: v for k, v in sub.data.items() if k != CONF_IMAGE_ID}
+        if image_id:
+            data[CONF_IMAGE_ID] = image_id
+        self.hass.config_entries.async_update_subentry(self.entry, sub, data=data)
 
     async def async_set_pot_diameter(self, plant_id: str, diameter_cm: float) -> None:
         """Update the pot size of a plant (after repotting)."""
