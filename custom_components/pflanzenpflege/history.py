@@ -58,6 +58,19 @@ class HistoryStore:
         self._data.setdefault(plant_id, []).append(event)
         await self._store.async_save(self._data)
 
+    async def async_correct_last(self, plant_id: str, event_type: str, when: datetime) -> None:
+        """Set the time of the latest event of a type; newer events of the type are dropped."""
+        kept = [
+            e
+            for e in self._data.get(plant_id, [])
+            if e["type"] != event_type
+            or ((t := dt_util.parse_datetime(e["time"])) is not None and t < when)
+        ]
+        kept.append({"type": event_type, "time": when.isoformat(), "note": "corrected"})
+        kept.sort(key=lambda e: dt_util.parse_datetime(e["time"]) or when)
+        self._data[plant_id] = kept
+        await self._store.async_save(self._data)
+
     async def async_remove_last(
         self, plant_id: str, event_types: str | tuple[str, ...]
     ) -> dict[str, Any] | None:

@@ -8,13 +8,14 @@ from datetime import datetime, timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 
 from . import card, images
 from .climate import ClimateTracker
 from .history import HistoryStore
-from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET, DOMAIN
+from .const import CONF_PLANTBOOK_ID, CONF_PLANTBOOK_SECRET, DOMAIN, SIGNAL_UPDATED
 from .learning import LearningStore
 from .manager import PlantCareManager
 from .notifier import Notifier
@@ -109,6 +110,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) ->
 async def _async_reload_on_change(hass: HomeAssistant, entry: PlantCareConfigEntry) -> None:
     """Reload when plants (subentries) or options change."""
     await hass.config_entries.async_reload(entry.entry_id)
+    async_dispatcher_send(hass, SIGNAL_UPDATED)  # open room cards show the new state at once
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PlantCareConfigEntry) -> bool:

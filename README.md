@@ -40,6 +40,7 @@ Aktuell vorhanden:
 
 Das berechnete Gießintervall lässt sich pro Pflanze anpassen. Dafür gibt es zwei Wege:
 
+- **Pro Pflanze:** Bei mehreren Pflanzen im Raum kommt die Rückfrage nacheinander für jede einzelne, mit "Zu früh", "Zu spät" und "Passt".
 - **Buttons:** Pro Pflanze die Entitäten "Zu früh" (Intervall war zu kurz, die Erde war noch feucht) und "Zu spät" (die Pflanze war schon trocken).
 - **Push:** Nach "Alle gegossen" fragt eine zweite Nachricht, ob der Termin gepasst hat. Keine Antwort heißt "passt". Die Frage lässt sich in den Optionen abschalten. Eine Antwort gilt für alle Pflanzen, die mit diesem Druck gegossen wurden.
 
@@ -89,7 +90,7 @@ entities:
 
 Beim Hinzufügen oder Bearbeiten einer Pflanze kannst du ein Foto hochladen. Es wird auf höchstens 1024 Pixel Kantenlänge verkleinert und im Konfigurationsordner unter `pflanzenpflege/` gespeichert, ist also Teil deiner Sicherung. Nicht mehr genutzte Fotos werden beim Start gelöscht.
 
-- Jede Pflanze mit Foto bekommt eine Bild-Entität "Foto". Sie wird über kurzlebige Token-Adressen ausgeliefert, es gibt keine dauerhaft öffentliche URL.
+- Jede Pflanze mit Foto bekommt eine Bild-Entität "Foto". Karte und Push nutzen signierte Adressen, die nach höchstens 24 Stunden ablaufen, es gibt keine dauerhaft öffentliche URL.
 - **Dashboard:** Die Karte "Bild-Entität" (`picture-entity`) oder eine Kachel mit der Bild-Entität zeigt das Foto.
 - **Push:** Die Nachricht eines Raums enthält das Foto der ersten fälligen Pflanze mit Foto. Die Companion-App muss dafür Home Assistant erreichen.
 - Die Todo-Liste kann technisch keine Bilder zeigen.
@@ -98,7 +99,7 @@ Beim Hinzufügen oder Bearbeiten einer Pflanze kannst du ein Foto hochladen. Es 
 
 Die Integration kann Artdaten von [OpenPlantbook](https://open.plantbook.io) abrufen. Dafür legst du dort ein Konto an, erzeugst unter "API keys" eine Client-ID samt Secret und trägst beides in den Optionen der Integration ein. Sie liegen nur in deinem Home Assistant. Dieses Repository enthält keine Daten der Datenbank. Abgerufene Arten werden lokal 30 Tage zwischengespeichert. Lies vorab die Nutzungsbedingungen von OpenPlantbook, sie gelten für deine Nutzung.
 
-- **Artsuche:** Beim Hinzufügen einer Pflanze kannst du die Art suchen. Der Name wird übernommen.
+- **Artsuche:** Beim Hinzufügen einer Pflanze kannst du die Art suchen. Der Name wird übernommen. Beim Bearbeiten verknüpft "Artdaten in OpenPlantbook neu suchen" oder eine geänderte Art die Artdaten neu.
 - **Wasserbedarf-Vorschlag:** Aus der Mitte des Bodenfeuchte-Bereichs der Art: unter 30 % trocken, ab 50 % feucht, sonst mäßig. Das ist eine Annahme, du kannst den Wert im Formular ändern.
 - **Hinweise:** Die Gieß-Sensoren zeigen das Attribut `species_hints`, wenn die geglättete Temperatur oder Luftfeuchte außerhalb des Artbereichs liegt (`too_cold`, `too_warm`, `too_dry`, `too_humid`) oder die gewählte Lichtstufe nicht zum Lux-Bereich passt (`too_dark`, `too_bright`). Die Lichtstufen entsprechen grob 15000, 6000 und 1500 Lux, ebenfalls eine Annahme. Die Einheiten der Artwerte nennt die API-Beschreibung nicht, angenommen werden °C, Prozent und Lux.
 - **Vorauswahl:** Im Suchdialog gibt es ein Auswahlfeld mit Tippfilter. Die Liste wird einmal täglich aus OpenPlantbook aktualisiert, und zwar für die Suchbegriffe aus den Optionen (Standard: eine Startliste häufiger Zimmerpflanzen) plus die Arten deiner Pflanzen. Sie liegt nur lokal im Home-Assistant-Speicher, nicht im Repository. Pro Begriff wird eine Anfrage gesendet (je bis zu 40 Treffer). Der Abgleich nutzt höchstens 100 Anfragen pro Tag, die Integration sendet insgesamt höchstens 180 pro Tag. Als Tageslimit des kostenlosen Zugangs sind 200 Anfragen pro Nutzer bekannt, prüfe das auf open.plantbook.io. Einen eigenen Namen kannst du im Feld frei eintippen, dann wird gesucht.
@@ -109,7 +110,7 @@ type: custom:pflanzenpflege-search-card
 title: Pflanzenart suchen
 ```
 
-- **Raumkarte:** Die Karte `custom:pflanzenpflege-room-card` zeigt die Pflanzen eines Raums (oder aller Räume) mit Foto und den Fristen für Gießen, Düngen und Umtopfen. Direkt in der Liste stehen die Buttons "Gegossen" und "Gedüngt". Danach erscheint für 20 Sekunden eine Zeile mit "Zu früh", "Zu spät" und "Rückgängig". Ein Klick auf die Pflanze öffnet die Details: Erledigt, Rückgängig und Rückmeldung je Pflegeart, Umtopfen mit optionalem neuem Topfdurchmesser sowie Schädlinge, Krankheit, Behandelt und Kontrolliert mit Notiz und den letzten Einträgen. Die Karte aktualisiert sich live und kann von allen Nutzer:innen bedient werden, die das Dashboard sehen. Beispiel:
+- **Raumkarte:** Die Karte `custom:pflanzenpflege-room-card` zeigt die Pflanzen eines Raums (oder aller Räume) mit Foto und den Fristen für Gießen, Düngen und Umtopfen. Direkt in der Liste stehen die Buttons "Gegossen" und "Gedüngt". Danach erscheint für 20 Sekunden eine Zeile mit "Zu früh", "Zu spät" und "Rückgängig" (für Einträge der letzten 24 Stunden). Ein Klick auf die Pflanze öffnet die Details: Erledigt, Rückgängig und Rückmeldung je Pflegeart, Umtopfen mit optionalem neuem Topfdurchmesser sowie Schädlinge, Krankheit, Behandelt und Kontrolliert mit Notiz und den letzten Einträgen. Die Karte aktualisiert sich live und kann von allen Nutzer:innen bedient werden, die das Dashboard sehen. Beispiel:
 
 ```yaml
 type: custom:pflanzenpflege-room-card

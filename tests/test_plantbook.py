@@ -299,3 +299,74 @@ async def test_card_suggestions_detail_clear(hass: HomeAssistant, aioclient_mock
     await ws.send_json({"id": 6, "type": "pflanzenpflege/suggestions"})
     assert (await ws.receive_json())["result"]["pending"] is None
     assert entry.runtime_data.plantbook.peek_pending() is None
+
+
+async def test_options_hide_secret_and_allow_no_terms(hass: HomeAssistant, aioclient_mock) -> None:
+    """The secret is not sent to the form, empty keeps it; emptied terms stay empty."""
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    entry = await _setup_entry(
+        hass,
+        {
+            "plantbook_client_id": "id",
+            "plantbook_client_secret": "secret",
+            "suggestion_terms": "",
+        },
+    )
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    field = next(k for k in flow["data_schema"].schema if k == "plantbook_client_secret")
+    assert not field.description
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"plantbook_client_id": "id"}
+    )
+    assert result["type"] == "create_entry"
+    assert entry.options["plantbook_client_secret"] == "secret"
+    assert entry.options["suggestion_terms"] == ""
+    await hass.async_block_till_done()
+    assert not any("/plant/search" in str(c[1]) for c in aioclient_mock.mock_calls)
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(flow["flow_id"], {})
+    await hass.async_block_till_done()
+    assert "plantbook_client_secret" not in entry.options
+
+
+async def test_link_species_when_editing(hass: HomeAssistant, aioclient_mock) -> None:
+    """A plant without species data can be linked later."""
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(
+        f"{API_BASE}/plant/search",
+        json={"results": [{"pid": "example plant", "display_pid": "Example plant"}]},
+    )
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", json=DETAIL)
+    entry = await _setup_entry(
+        hass,
+        {
+            "plantbook_client_id": "id",
+            "plantbook_client_secret": "secret",
+            "suggestion_terms": "",
+        },
+    )
+    flow = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "plant"), context={"source": "user"}
+    )
+    flow = await hass.config_entries.subentries.async_configure(flow["flow_id"], {})
+    await hass.config_entries.subentries.async_configure(
+        flow["flow_id"], {"name": "P", "species": "Example plant", "area": "room_a"}
+    )
+    await hass.async_block_till_done()
+    sid = next(iter(entry.subentries))
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "plant"), context={"source": "reconfigure", "subentry_id": sid}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"name": "P", "species": "Example plant", "area": "room_a", "link_species": True},
+    )
+    assert result["step_id"] == "pick"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"pid": "example plant"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    data = entry.subentries[sid].data
+    assert data["plantbook_pid"] == "example plant" and "link_species" not in data

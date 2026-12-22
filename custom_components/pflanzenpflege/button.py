@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PlantCareConfigEntry
-from .const import DOMAIN, EVENT_FERTILIZED, EVENT_REPOTTED, EVENT_WATERED
+from .const import EVENT_FERTILIZED, EVENT_REPOTTED, EVENT_WATERED
+from .entity import plant_device_info
 from .learning import TOO_EARLY, TOO_LATE
 from .manager import KIND_FERTILIZING, KIND_WATERING, PlantCareManager
 from .model import Plant
@@ -63,7 +63,7 @@ class PlantCareButton(ButtonEntity):
         self._kind = kind
         self._attr_translation_key = key
         self._attr_unique_id = f"{plant.plant_id}_button_{key}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, plant.plant_id)})
+        self._attr_device_info = plant_device_info(plant)
 
     async def async_press(self) -> None:
         """Log the action or give feedback on the last watering."""

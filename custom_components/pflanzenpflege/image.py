@@ -6,12 +6,11 @@ from datetime import datetime
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import PlantCareConfigEntry
-from .const import DOMAIN
+from .entity import plant_device_info
 from .images import image_path
 from .model import Plant
 
@@ -43,7 +42,7 @@ class PlantImage(ImageEntity):
         self._hass = hass
         self._plant = plant
         self._attr_unique_id = f"{plant.plant_id}_image"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, plant.plant_id)})
+        self._attr_device_info = plant_device_info(plant)
         self._attr_image_last_updated: datetime = dt_util.utcnow()
 
     async def async_image(self) -> bytes | None:

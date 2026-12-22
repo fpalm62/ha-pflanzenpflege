@@ -15,16 +15,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import PlantCareConfigEntry
-from .const import DOMAIN, EVENT_FERTILIZED, EVENT_REPOTTED, EVENT_WATERED, SIGNAL_UPDATED
-from .manager import KIND_FERTILIZING, KIND_REPOTTING, KIND_WATERING, KINDS, PlantCareManager
+from .const import DOMAIN, SIGNAL_UPDATED
+from .manager import EVENT_FOR_KIND, KINDS, PlantCareManager
 
 PARALLEL_UPDATES = 0
-
-EVENT_FOR_KIND = {
-    KIND_WATERING: EVENT_WATERED,
-    KIND_FERTILIZING: EVENT_FERTILIZED,
-    KIND_REPOTTING: EVENT_REPOTTED,
-}
 
 
 async def async_setup_entry(

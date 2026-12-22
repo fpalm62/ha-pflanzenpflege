@@ -7,12 +7,27 @@
       loading: "Lade ...",
       today: "heute",
       tomorrow: "morgen",
-      inDays: (n) => `in ${n} T`,
-      overdue: (n) => `überfällig (${n} T)`,
+      inDays: (n) => `in ${n} Tagen`,
+      overdue: (n) => `seit ${n} ${n === 1 ? "Tag" : "Tagen"} überfällig`,
+      seasonBreak: (m) => `Winterpause bis ${m}`,
+      last: "Zuletzt",
+      never: "noch kein Eintrag",
+      next: "Nächster Termin",
+      care: "Pflegetipps zur Art",
+      hint_too_cold: "Es ist zu kühl für diese Art.",
+      hint_too_warm: "Es ist zu warm für diese Art.",
+      hint_too_dry: "Die Luft ist zu trocken für diese Art.",
+      hint_too_humid: "Die Luft ist zu feucht für diese Art.",
+      hint_too_dark: "Der Standort ist zu dunkel für diese Art.",
+      hint_too_bright: "Der Standort ist zu hell für diese Art.",
+      care_watering: "Gießen",
+      care_sunlight: "Licht",
+      care_soil: "Boden",
+      care_pruning: "Schnitt",
+      care_fertilization: "Düngen",
       water: "Gegossen",
       fertilize: "Gedüngt",
       repot: "Umgetopft",
-      done: "Erledigt",
       undo: "Rückgängig",
       tooEarly: "Zu früh",
       tooLate: "Zu spät",
@@ -30,13 +45,12 @@
       pestTreated: "Behandelt",
       checked: "Kontrolliert",
       note: "Notiz (optional)",
-      diameter: "Neuer Topf (cm, optional)",
+      diameter: "Neuer Topfdurchmesser in cm (optional)",
       noEntries: "Keine Einträge.",
       error: "Fehlgeschlagen",
       pest_found: "Schädlinge gefunden",
       illness_found: "Krankheit gefunden",
       pest_treated: "Behandelt",
-      checked_log: "Kontrolliert",
     },
     en: {
       title: "Plants",
@@ -44,12 +58,27 @@
       loading: "Loading ...",
       today: "today",
       tomorrow: "tomorrow",
-      inDays: (n) => `in ${n} d`,
-      overdue: (n) => `overdue (${n} d)`,
+      inDays: (n) => `in ${n} days`,
+      overdue: (n) => `overdue for ${n} ${n === 1 ? "day" : "days"}`,
+      seasonBreak: (m) => `winter break until ${m}`,
+      last: "Last",
+      never: "no entry yet",
+      next: "Next",
+      care: "Care tips for the species",
+      hint_too_cold: "It is too cold for this species.",
+      hint_too_warm: "It is too warm for this species.",
+      hint_too_dry: "The air is too dry for this species.",
+      hint_too_humid: "The air is too humid for this species.",
+      hint_too_dark: "The spot is too dark for this species.",
+      hint_too_bright: "The spot is too bright for this species.",
+      care_watering: "Watering",
+      care_sunlight: "Light",
+      care_soil: "Soil",
+      care_pruning: "Pruning",
+      care_fertilization: "Fertilizing",
       water: "Watered",
       fertilize: "Fertilized",
       repot: "Repotted",
-      done: "Done",
       undo: "Undo",
       tooEarly: "Too early",
       tooLate: "Too late",
@@ -67,13 +96,12 @@
       pestTreated: "Treated",
       checked: "Checked",
       note: "Note (optional)",
-      diameter: "New pot (cm, optional)",
+      diameter: "New pot diameter in cm (optional)",
       noEntries: "No entries.",
       error: "Failed",
       pest_found: "Pests found",
       illness_found: "Illness found",
       pest_treated: "Treated",
-      checked_log: "Checked",
     },
   };
   const KINDS = ["watering", "fertilizing", "repotting"];
@@ -92,19 +120,21 @@
     );
 
   const STYLE = `
-    .wrap { padding: 0 0 8px; }
+    .wrap { padding: 0 0 8px; container-type: inline-size; }
     .head { padding: 12px 16px 4px; font-size: 1.1em; font-weight: 500; }
     .room { padding: 8px 16px 2px; color: var(--secondary-text-color, #727272); font-size: 0.9em;
             text-transform: uppercase; letter-spacing: .04em; }
     .empty { padding: 16px; color: var(--secondary-text-color, #727272); }
     .plant { display: flex; align-items: center; gap: 12px; padding: 8px 16px; cursor: pointer; }
+    .plant:focus-visible, button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
     .plant:hover { background: var(--secondary-background-color, #f2f2f2); }
     .thumb { width: 48px; height: 48px; border-radius: 50%; flex: none; object-fit: cover;
              background: var(--secondary-background-color, #f2f2f2); display: flex; align-items: center;
              justify-content: center; color: var(--secondary-text-color, #727272); overflow: hidden; }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
     .main { flex: 1; min-width: 0; }
-    .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .name { font-weight: 500; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box;
+            -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .chips { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.85em;
              color: var(--secondary-text-color, #727272); }
     .chip.due { color: var(--primary-color, #03a9f4); font-weight: 500; }
@@ -119,10 +149,12 @@
                  border-color: var(--primary-color, #03a9f4); }
     button.danger { color: var(--error-color, #db4437); }
     button:disabled { opacity: .5; cursor: default; }
-    .recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 16px 8px 76px;
-              font-size: 0.9em; }
-    .recent .msg { color: var(--secondary-text-color, #727272); margin-right: 4px; }
-    .recent button { padding: 2px 10px; min-height: 28px; font-size: 0.9em; }
+    .recent { padding: 2px 16px 8px 76px; font-size: 0.9em; }
+    .recent .msg { color: var(--secondary-text-color, #727272); }
+    .recent .btns { display: flex; gap: 6px; margin-top: 4px; }
+    .recent button { flex: 1; max-width: 120px; padding: 2px 6px; min-height: 36px; font-size: 0.95em;
+                     white-space: nowrap; }
+    @container (max-width: 380px) { .recent { padding-left: 16px; } .recent button { max-width: none; } }
   `;
 
   const DIALOG_STYLE = `
@@ -144,17 +176,34 @@
          color: var(--secondary-text-color, #727272); margin: 16px 0 6px; }
     .kind { padding: 6px 0; border-top: 1px solid var(--divider-color, #cccccc); }
     .kind:first-of-type { border-top: 0; }
-    .kind .l { display: flex; justify-content: space-between; gap: 8px; }
+    .kind .l { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .kind .l b { font-weight: 500; }
-    .kind .s { color: var(--secondary-text-color, #727272); font-size: 0.9em; }
-    .kind .s.late { color: var(--error-color, #db4437); }
+    .s { color: var(--secondary-text-color, #727272); font-size: 0.9em; }
+    .s.late { color: var(--error-color, #db4437); }
     .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
     input { font: inherit; padding: 6px 10px; border-radius: 8px; min-height: 20px;
             border: 1px solid var(--divider-color, #cccccc); background: var(--card-background-color, #fff);
             color: var(--primary-text-color, #212121); box-sizing: border-box; }
-    input.grow { flex: 1; min-width: 120px; }
-    input.num { width: 130px; }
+    input { width: 100%; min-height: 36px; }
+    label { display: block; font-size: 0.9em; color: var(--secondary-text-color, #727272); margin-top: 6px; }
+    .pot { display: flex; gap: 6px; margin-top: 4px; }
+    .pot input { flex: 1; min-width: 0; }
+    .pot button { flex: none; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+    .grid3 button, .grid2 button { padding: 6px 4px; }
+    button.link { border: 0; background: none; padding: 4px 8px; min-height: 32px; margin: -4px 0; }
+    button:focus-visible, input:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
+    .hint { margin: 8px 0; padding: 8px 10px; border-radius: 8px; font-size: 0.9em;
+            background: var(--secondary-background-color, #f2f2f2);
+            border-left: 3px solid var(--warning-color, #ffa600); }
+    details { margin-top: 16px; font-size: 0.9em; }
+    summary { cursor: pointer; padding: 4px 0; }
+    details p { margin: 6px 0; color: var(--secondary-text-color, #727272); }
     ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.9em; color: var(--secondary-text-color, #727272); }
+    button:disabled { opacity: .5; cursor: default; }
+    .box:focus { outline: none; }
     .foot { display: flex; justify-content: flex-end; margin-top: 16px; }
     button { font: inherit; cursor: pointer; border: 1px solid var(--divider-color, #cccccc);
              background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);
@@ -321,15 +370,48 @@
           })
           .join("");
       }
-      this._root.innerHTML = `<style>${STYLE}</style>
+      const html = `<style>${STYLE}</style>
         <ha-card>
           <div class="wrap">
             ${title !== "" ? `<div class="head">${esc(title || t.title)}</div>` : ""}
             ${body}
           </div>
         </ha-card>`;
-      this._bind();
+      if (html !== this._html) {
+        this._html = html;
+        this._swap(this._root, this._root, html);
+        this._bind();
+      }
       if (this._detail) this._renderDialog();
+    }
+
+    /* Replace content but keep the keyboard focus on the same control. */
+    _swap(root, target, html) {
+      const active = root.activeElement;
+      const inside = active && (target === root || target.contains(active));
+      const key = inside ? JSON.stringify(active.dataset) : null;
+      target.innerHTML = html;
+      if (!key || key === "{}") return;
+      const again = [...target.querySelectorAll("[data-act],[data-open]")].find(
+        (el) => JSON.stringify(el.dataset) === key
+      );
+      if (again) again.focus({ preventScroll: true });
+    }
+
+    _taskText(task) {
+      const days = this._days(task.due);
+      if (task.season_break && days > 0) {
+        return this._t.seasonBreak(
+          new Date(task.due).toLocaleDateString(this._hass.language, { month: "long" })
+        );
+      }
+      if (days > 60) {
+        return new Date(task.due).toLocaleDateString(this._hass.language, {
+          month: "long",
+          year: "numeric",
+        });
+      }
+      return this._dueText(days);
     }
 
     _plantRow(plant) {
@@ -339,7 +421,7 @@
           const days = this._days(plant.tasks[kind].due);
           const cls = days < 0 ? "late" : days === 0 ? "due" : "";
           return `<span class="chip ${cls}">${esc(this._label(plant.tasks[kind], kind))}: ${esc(
-            this._dueText(days)
+            this._taskText(plant.tasks[kind])
           )}</span>`;
         })
         .join("");
@@ -349,26 +431,30 @@
       let bar = "";
       if (recent) {
         const kind = recent.kind;
-        bar = `<div class="recent" data-bar="${esc(plant.id)}">
-          <span class="msg">${esc(recent.thanks ? t.thanks : kind === "watering" ? t.watered : t.fertilized)} ✓</span>
+        const data = `data-id="${esc(plant.id)}" data-kind="${kind}"`;
+        bar = `<div class="recent">
+          <div class="msg" role="status">${esc(
+            recent.thanks ? t.thanks : kind === "watering" ? `${t.watered} ✓` : `${t.fertilized} ✓`
+          )}</div>
           ${
             recent.thanks
               ? ""
-              : `<button data-act="feedback" data-id="${esc(plant.id)}" data-kind="${kind}" data-dir="too_early">${esc(t.tooEarly)}</button>
-                 <button data-act="feedback" data-id="${esc(plant.id)}" data-kind="${kind}" data-dir="too_late">${esc(t.tooLate)}</button>
-                 <button data-act="undo" data-id="${esc(plant.id)}" data-kind="${kind}">${esc(t.undo)}</button>`
+              : `<div class="btns">
+                 <button data-act="feedback" ${data} data-dir="too_early">${esc(t.tooEarly)}</button>
+                 <button data-act="feedback" ${data} data-dir="too_late">${esc(t.tooLate)}</button>
+                 <button class="danger" data-act="undo" ${data}>${esc(t.undo)}</button></div>`
           }
         </div>`;
       }
-      return `<div class="plant" data-open="${esc(plant.id)}">
+      return `<div class="plant" role="button" tabindex="0" data-open="${esc(plant.id)}">
           ${this._thumb(plant, "thumb")}
           <div class="main">
             <div class="name">${esc(plant.name)}</div>
             <div class="chips">${chips}</div>
           </div>
           <div class="actions">
-            <button class="round ${wDue ? "due" : ""}" title="${esc(t.water)}" data-act="care" data-id="${esc(plant.id)}" data-kind="watering"><ha-icon icon="mdi:water"></ha-icon></button>
-            <button class="round ${fDue ? "due" : ""}" title="${esc(t.fertilize)}" data-act="care" data-id="${esc(plant.id)}" data-kind="fertilizing"><ha-icon icon="mdi:flower"></ha-icon></button>
+            <button class="round ${wDue ? "due" : ""}" title="${esc(t.water)}" aria-label="${esc(plant.name)}: ${esc(t.water)}" data-act="care" data-id="${esc(plant.id)}" data-kind="watering"><ha-icon icon="mdi:water"></ha-icon></button>
+            <button class="round ${fDue ? "due" : ""}" title="${esc(t.fertilize)}" aria-label="${esc(plant.name)}: ${esc(t.fertilize)}" data-act="care" data-id="${esc(plant.id)}" data-kind="fertilizing"><ha-icon icon="mdi:flower"></ha-icon></button>
           </div>
         </div>${bar}`;
     }
@@ -381,19 +467,29 @@
         });
       });
       this._root.querySelectorAll("[data-open]").forEach((el) => {
-        el.addEventListener("click", () => {
+        const open = () => {
           this._detail = el.dataset.open;
           this._renderDialog();
+        };
+        el.addEventListener("click", open);
+        el.addEventListener("keydown", (ev) => {
+          if (ev.target !== el || (ev.key !== "Enter" && ev.key !== " ")) return;
+          ev.preventDefault();
+          open();
         });
       });
     }
 
     async _call(message) {
+      if (this._busy) return null; // a double tap must not log twice
+      this._busy = true;
       try {
         return await this._hass.connection.sendMessagePromise(message);
       } catch (err) {
         this._toast(`${this._t.error}: ${err && err.message ? err.message : err}`);
         return null;
+      } finally {
+        this._busy = false;
       }
     }
 
@@ -421,7 +517,8 @@
           this._render();
         }
       } else if (data.act === "undo") {
-        await this._call({ type: "pflanzenpflege/undo", plant_id: id, kind });
+        const res = await this._call({ type: "pflanzenpflege/undo", plant_id: id, kind });
+        if (!res) return;
         delete this._recent[id];
         this._render();
       } else if (data.act === "feedback") {
@@ -437,20 +534,20 @@
         }
       } else if (data.act === "health") {
         const note = this._field("note");
-        await this._call({
+        const res = await this._call({
           type: "pflanzenpflege/care",
           plant_id: id,
           action: data.action,
           note: (note && note.value.trim()) || "card",
         });
-        if (note) note.value = "";
+        if (res && note) note.value = "";
       } else if (data.act === "repot") {
         const field = this._field("diameter");
         const message = { type: "pflanzenpflege/care", plant_id: id, action: "repotted" };
         const value = field && parseFloat(field.value.replace(",", "."));
         if (value) message.pot_diameter_cm = value;
-        await this._call(message);
-        if (field) field.value = "";
+        const res = await this._call(message);
+        if (res && field) field.value = "";
       } else if (data.act === "close") {
         this._closeDialog();
       }
@@ -473,7 +570,106 @@
       if (this._overlay) {
         this._overlay.remove();
         this._overlay = null;
+        this._regions = null;
+        document.removeEventListener("keydown", this._onKey, true);
+        const row = [...this._root.querySelectorAll("[data-open]")].find(
+          (el) => el.dataset.open === this._opened
+        );
+        if (row) row.focus({ preventScroll: true });
       }
+    }
+
+    _openDialog(plant) {
+      const t = this._t;
+      const id = esc(plant.id);
+      const overlay = document.createElement("div");
+      const shadow = overlay.attachShadow({ mode: "open" });
+      // Inputs stay in place; only the regions around them are refreshed.
+      shadow.innerHTML = `<style>${DIALOG_STYLE}</style>
+        <div class="overlay"><div class="box" role="dialog" aria-modal="true" aria-label="${esc(plant.name)}" tabindex="-1">
+          <div data-region="top"></div>
+          <div data-region="kinds"></div>
+          <div class="kind">
+            <div data-region="repot"></div>
+            <label for="diameter">${esc(t.diameter)}</label>
+            <div class="pot"><input id="diameter" inputmode="decimal">
+              <button data-act="repot" data-id="${id}">${esc(t.repot)}</button></div>
+          </div>
+          <h3>${esc(t.health)}</h3>
+          <input id="note" maxlength="200" placeholder="${esc(t.note)}" aria-label="${esc(t.note)}">
+          <div class="grid2">
+            <button data-act="health" data-id="${id}" data-action="pest_found">${esc(t.pestFound)}</button>
+            <button data-act="health" data-id="${id}" data-action="illness_found">${esc(t.illnessFound)}</button>
+            <button data-act="health" data-id="${id}" data-action="pest_treated">${esc(t.pestTreated)}</button>
+            <button data-act="health" data-id="${id}" data-action="checked">${esc(t.checked)}</button>
+          </div>
+          <div data-region="log"></div>
+          <div data-region="care"></div>
+          <div class="foot"><button data-act="close">${esc(t.close)}</button></div>
+        </div></div>`;
+      shadow.addEventListener("click", (ev) => {
+        if (ev.target.classList.contains("overlay")) {
+          this._closeDialog();
+          return;
+        }
+        const el = ev.target.closest("[data-act]");
+        if (!el) return;
+        const data = { ...el.dataset };
+        if (["care", "feedback", "undo"].includes(data.act)) this._dialogAction(data);
+        else this._handle(data);
+      });
+      this._onKey = (ev) => {
+        if (ev.key === "Escape") {
+          ev.stopPropagation();
+          this._closeDialog();
+        } else if (ev.key === "Tab") {
+          const items = [...shadow.querySelectorAll("button, input, summary")];
+          const first = items[0];
+          const last = items[items.length - 1];
+          const active = shadow.activeElement;
+          if (ev.shiftKey && (active === first || !items.includes(active))) {
+            ev.preventDefault();
+            last.focus();
+          } else if (!ev.shiftKey && active === last) {
+            ev.preventDefault();
+            first.focus();
+          }
+        }
+      };
+      document.addEventListener("keydown", this._onKey, true);
+      document.body.appendChild(overlay);
+      this._overlay = overlay;
+      this._opened = plant.id;
+      this._regions = {};
+      return shadow.querySelector(".box");
+    }
+
+    _region(name, html) {
+      if (this._regions[name] === html) return;
+      this._regions[name] = html;
+      const root = this._overlay.shadowRoot;
+      this._swap(root, root.querySelector(`[data-region="${name}"]`), html);
+    }
+
+    _date(iso) {
+      return new Date(iso).toLocaleDateString(this._hass.language);
+    }
+
+    _kindHead(plant, kind) {
+      const t = this._t;
+      const task = plant.tasks[kind];
+      const days = this._days(task.due);
+      const learned =
+        task.learned_factor && Math.abs(task.learned_factor - 1) > 0.001
+          ? ` · ${esc(t.learned)} ${esc(task.learned_factor.toLocaleString(this._hass.language))}`
+          : "";
+      const undo = plant.can_undo[kind]
+        ? `<button class="link danger" data-act="undo" data-id="${esc(plant.id)}" data-kind="${kind}">${esc(t.undo)}</button>`
+        : "";
+      return `<div class="l"><b>${esc(this._label(task, kind))}</b>
+          <span class="s ${days < 0 ? "late" : ""}">${esc(this._taskText(task))}</span></div>
+        <div class="s">${esc(t.next)}: ${esc(this._date(task.due))}${learned}</div>
+        <div class="l s"><span>${esc(t.last)}: ${esc(task.last ? this._date(task.last) : t.never)}</span>${undo}</div>`;
     }
 
     _renderDialog() {
@@ -483,98 +679,56 @@
         return;
       }
       const t = this._t;
-      const keep = {};
-      if (this._overlay) {
-        for (const id of ["note", "diameter"]) {
-          const el = this._field(id);
-          if (el) keep[id] = el.value;
-        }
-      } else {
-        this._overlay = document.createElement("div");
-        this._overlay.attachShadow({ mode: "open" });
-        const overlay = this._overlay;
-        overlay.addEventListener("click", (ev) => {
-          if (ev.composedPath()[0] === overlay.shadowRoot.querySelector(".overlay")) {
-            this._closeDialog();
-          }
-        });
-        document.body.appendChild(this._overlay);
-      }
-      const kinds = KINDS.map((kind) => {
-        const task = plant.tasks[kind];
-        const days = this._days(task.due);
-        const cls = days < 0 ? "late" : "";
-        const label = kind === "watering" || kind === "fertilizing" ? this._label(task, kind) : t[KIND_LABEL[kind]];
-        const learned =
-          kind !== "repotting" && task.learned_factor && Math.abs(task.learned_factor - 1) > 0.001
-            ? ` · ${esc(t.learned)} ${esc(task.learned_factor)}`
-            : "";
-        const feedback =
-          kind !== "repotting"
-            ? `<button data-act="feedback" data-id="${esc(plant.id)}" data-kind="${kind}" data-dir="too_early">${esc(t.tooEarly)}</button>
-               <button data-act="feedback" data-id="${esc(plant.id)}" data-kind="${kind}" data-dir="too_late">${esc(t.tooLate)}</button>`
-            : "";
-        const doneButton =
-          kind === "repotting"
-            ? `<input class="num" id="diameter" inputmode="decimal" placeholder="${esc(t.diameter)}">
-               <button class="${days <= 0 ? "due" : ""}" data-act="repot" data-id="${esc(plant.id)}">${esc(t.repot)}</button>`
-            : `<button class="${days <= 0 ? "due" : ""}" data-act="care" data-id="${esc(plant.id)}" data-kind="${kind}">${esc(
-                kind === "watering" ? t.water : t.fertilize
-              )}</button>`;
-        const undo = plant.can_undo[kind]
-          ? `<button class="danger" data-act="undo" data-id="${esc(plant.id)}" data-kind="${kind}">${esc(t.undo)}</button>`
-          : "";
-        return `<div class="kind">
-          <div class="l"><b>${esc(label)}</b><span class="s ${cls}">${esc(this._dueText(days))}</span></div>
-          <div class="s">${esc(new Date(task.due).toLocaleDateString(this._hass.language))}${learned}</div>
-          <div class="row">${doneButton}${feedback}${undo}</div>
-        </div>`;
-      }).join("");
-      const log = plant.health.length
-        ? `<ul>${plant.health
-            .map((e) => {
-              const name = t[e.type] || (e.type === "checked" ? t.checked_log : e.type);
-              const when = new Date(e.time).toLocaleDateString(this._hass.language);
-              return `<li>${esc(when)}: ${esc(name)}${e.note && e.note !== "card" ? ` (${esc(e.note)})` : ""}</li>`;
-            })
-            .join("")}</ul>`
-        : `<div class="s" style="color:var(--secondary-text-color, #727272);font-size:.9em">${esc(t.noEntries)}</div>`;
-      this._overlay.shadowRoot.innerHTML = `<style>${DIALOG_STYLE}</style>
-        <div class="overlay"><div class="box">
-          <div class="top">
-            ${this._thumb(plant, "big")}
-            <div class="t"><h2>${esc(plant.name)}</h2><div class="sp">${esc(plant.species || "")}</div></div>
-          </div>
-          ${kinds}
-          <h3>${esc(t.health)}</h3>
-          <div class="row">
-            <input class="grow" id="note" placeholder="${esc(t.note)}">
-          </div>
-          <div class="row">
-            <button data-act="health" data-id="${esc(plant.id)}" data-action="pest_found">${esc(t.pestFound)}</button>
-            <button data-act="health" data-id="${esc(plant.id)}" data-action="illness_found">${esc(t.illnessFound)}</button>
-            <button data-act="health" data-id="${esc(plant.id)}" data-action="pest_treated">${esc(t.pestTreated)}</button>
-            <button data-act="health" data-id="${esc(plant.id)}" data-action="checked">${esc(t.checked)}</button>
-          </div>
-          ${log}
-          <div class="foot"><button data-act="close">${esc(t.close)}</button></div>
-        </div></div>`;
-      const shadow = this._overlay.shadowRoot;
-      for (const [id, value] of Object.entries(keep)) {
-        const el = shadow.querySelector(`#${id}`);
-        if (el) el.value = value;
-      }
-      shadow.querySelectorAll("[data-act]").forEach((el) => {
-        el.addEventListener("click", () => {
-          const data = { ...el.dataset };
-          if (data.act === "care" || data.act === "feedback" || data.act === "undo") {
-            // Dialog actions do not need the inline bar of the list.
-            this._dialogAction(data);
-          } else {
-            this._handle(data);
-          }
-        });
-      });
+      const box = this._overlay ? null : this._openDialog(plant);
+      const hints = Object.values(plant.hints || {})
+        .map((h) => t[`hint_${h}`])
+        .filter(Boolean)
+        .map((text) => `<div class="hint">${esc(text)}</div>`)
+        .join("");
+      this._region(
+        "top",
+        `<div class="top">${this._thumb(plant, "big")}
+          <div class="t"><h2>${esc(plant.name)}</h2><div class="sp">${esc(plant.species || "")}</div></div>
+        </div>${hints}`
+      );
+      this._region(
+        "kinds",
+        ["watering", "fertilizing"]
+          .map((kind) => {
+            const data = `data-id="${esc(plant.id)}" data-kind="${kind}"`;
+            const due = this._days(plant.tasks[kind].due) <= 0 ? "due" : "";
+            const off = plant.tasks[kind].last ? "" : "disabled";
+            return `<div class="kind">${this._kindHead(plant, kind)}
+              <div class="grid3">
+                <button class="${due}" data-act="care" ${data}>${esc(kind === "watering" ? t.water : t.fertilize)}</button>
+                <button ${off} data-act="feedback" ${data} data-dir="too_early">${esc(t.tooEarly)}</button>
+                <button ${off} data-act="feedback" ${data} data-dir="too_late">${esc(t.tooLate)}</button>
+              </div></div>`;
+          })
+          .join("")
+      );
+      this._region("repot", this._kindHead(plant, "repotting"));
+      this._region(
+        "log",
+        plant.health.length
+          ? `<ul>${plant.health
+              .map((e) => {
+                const note = e.note && e.note !== "card" ? ` (${esc(e.note)})` : "";
+                return `<li>${esc(this._date(e.time))}: ${esc(t[e.type] || e.type)}${note}</li>`;
+              })
+              .join("")}</ul>`
+          : `<div class="kind s" style="border:0">${esc(t.noEntries)}</div>`
+      );
+      const care = Object.entries(plant.care || {});
+      this._region(
+        "care",
+        care.length
+          ? `<details><summary>${esc(t.care)}</summary>${care
+              .map(([key, text]) => `<p><b>${esc(t[`care_${key}`] || key)}:</b> ${esc(text)}</p>`)
+              .join("")}</details>`
+          : ""
+      );
+      if (box) box.focus({ preventScroll: true });
     }
 
     async _dialogAction(data) {

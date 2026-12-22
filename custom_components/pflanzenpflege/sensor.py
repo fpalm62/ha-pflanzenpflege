@@ -11,16 +11,15 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PlantCareConfigEntry
 from .const import (
-    DOMAIN,
     EVENT_TYPES,
     SIGNAL_UPDATED,
 )
+from .entity import plant_device_info
 from .manager import KIND_FERTILIZING, KIND_REPOTTING, KIND_WATERING, PlantCareManager
 from .model import Plant
 
@@ -78,13 +77,7 @@ class PlantDueSensor(SensorEntity):
         self._kind = kind
         self._attr_translation_key = key
         self._attr_unique_id = f"{plant.plant_id}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, plant.plant_id)},
-            name=plant.name,
-            model=plant.species,
-            manufacturer="Pflanzenpflege",
-            suggested_area=plant.area_id,
-        )
+        self._attr_device_info = plant_device_info(plant)
 
     @property
     def native_value(self) -> datetime:

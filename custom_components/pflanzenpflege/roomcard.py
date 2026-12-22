@@ -57,13 +57,15 @@ def _known(manager, connection, msg) -> bool:
 @websocket_api.async_response
 async def ws_overview(hass: HomeAssistant, connection, msg) -> None:
     """Subscribe to the rooms with their plants; pushed again on every change."""
-    manager = _manager(hass)
-    if manager is None:
+    if _manager(hass) is None:
         connection.send_error(msg["id"], "not_configured", "Pflanzenpflege ist nicht geladen.")
         return
 
     @callback
     def push(*_: object) -> None:
+        # Look the manager up every time: editing a plant reloads the entry and replaces it.
+        if (manager := _manager(hass)) is None:
+            return
         connection.send_message(
             websocket_api.event_message(msg["id"], manager.overview(msg.get("room")))
         )

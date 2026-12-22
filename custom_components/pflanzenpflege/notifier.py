@@ -18,6 +18,7 @@ from .const import (
     DEFAULT_NOTIFY_TIME,
     EVENT_FERTILIZED,
     EVENT_WATERED,
+    NO_ROOM_KEY,
     SNOOZE_HOURS,
 )
 from .learning import TOO_EARLY, TOO_LATE
@@ -32,6 +33,8 @@ ACT_FERTILIZE = "FERTILIZE"
 ACT_SNOOZE = "SNOOZE"
 ACT_EARLY = "EARLY"
 ACT_LATE = "LATE"
+ACT_OK = "OK"
+ACT_FOK = "FOK"
 ACT_FEARLY = "FEARLY"
 ACT_FLATE = "FLATE"
 
@@ -41,20 +44,22 @@ TEXT = {
         "water": "Alle gegossen",
         "fertilize": "Alle gedüngt",
         "snooze": "Später",
-        "fb_title": "Hat der Termin gepasst? {room}",
+        "fb_title": "Hat der Termin gepasst? {plant}",
         "fb_message": "Keine Antwort heißt: passt.",
         "early": "Zu früh",
         "late": "Zu spät",
+        "ok": "Passt",
     },
     "en": {
         "title": "Plants: {room}",
         "water": "All watered",
         "fertilize": "All fertilized",
         "snooze": "Later",
-        "fb_title": "Was the timing right? {room}",
+        "fb_title": "Was the timing right? {plant}",
         "fb_message": "No answer means: fine.",
         "early": "Too early",
         "late": "Too late",
+        "ok": "Just right",
     },
 }
 
@@ -71,8 +76,8 @@ class Notifier:
         self.entry = entry
         self.manager = manager
         self._snoozes: dict[str, Any] = {}
-        self._watered: dict[str, list[str]] = {}
-        self._fertilized: dict[str, list[str]] = {}
+        # Plants still to be asked about, per room and kind of care.
+        self._questions: dict[tuple[str, bool], list[str]] = {}
 
     def services(self) -> list[str]:
         """Selected notify services (names without the domain)."""
@@ -141,7 +146,7 @@ class Notifier:
         await self._notify(payload)
 
     def _room_picture(self, plants: list) -> str | None:
-        """Picture URL of the first plant with a photo (short-lived token URL)."""
+        """Picture URL of the first plant with a photo."""
         for plant in plants:
             if url := self.manager.plant_picture(plant):
                 return url
@@ -154,22 +159,51 @@ class Notifier:
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Notification via notify.%s failed: %s", service, err)
 
-    async def _ask_feedback(self, room_key: str, room: str, fertilizing: bool = False) -> None:
+    async def _ask_feedback(self, room_key: str, fertilizing: bool = False) -> None:
+        """Ask about the next plant of the room; the answer triggers the following question."""
+        queue = self._questions.get((room_key, fertilizing), [])
+        names = {p.plant_id: p.name for p in self.manager.plants()}
+        while queue and queue[0] not in names:
+            queue.pop(0)
+        tag = f"{_tag(room_key)}_fb{'f' if fertilizing else ''}"
+        if not queue:
+            self._questions.pop((room_key, fertilizing), None)
+            await self._notify({"message": "clear_notification", "data": {"tag": tag}})
+            return
         text = self._text()
-        early, late = (ACT_FEARLY, ACT_FLATE) if fertilizing else (ACT_EARLY, ACT_LATE)
+        plant_id = queue[0]
+        early, late, okay = (
+            (ACT_FEARLY, ACT_FLATE, ACT_FOK) if fertilizing else (ACT_EARLY, ACT_LATE, ACT_OK)
+        )
+        actions = [
+            {"action": f"{PREFIX}|{act}|{plant_id}", "title": title}
+            for act, title in ((early, text["early"]), (late, text["late"]), (okay, text["ok"]))
+        ]
         await self._notify(
             {
-                "title": text["fb_title"].format(room=room),
+                "title": text["fb_title"].format(plant=names[plant_id]),
                 "message": text["fb_message"],
-                "data": {
-                    "tag": f"{_tag(room_key)}_fb{'f' if fertilizing else ''}",
-                    "actions": [
-                        {"action": f"{PREFIX}|{early}|{room_key}", "title": text["early"]},
-                        {"action": f"{PREFIX}|{late}|{room_key}", "title": text["late"]},
-                    ],
-                },
+                "data": {"tag": tag, "actions": actions},
             }
         )
+
+    async def _on_answer(self, action: str, plant_id: str) -> None:
+        """Learn from an answer. The plant id is in the action, so this survives a restart."""
+        fertilizing = action in (ACT_FEARLY, ACT_FLATE, ACT_FOK)
+        if action not in (ACT_OK, ACT_FOK):
+            await self.manager.async_feedback(
+                plant_id,
+                TOO_EARLY if action in (ACT_EARLY, ACT_FEARLY) else TOO_LATE,
+                KIND_FERTILIZING if fertilizing else KIND_WATERING,
+            )
+        plant = next((p for p in self.manager.plants() if p.plant_id == plant_id), None)
+        if plant is None:
+            return
+        room_key = plant.area_id or NO_ROOM_KEY
+        queue = self._questions.get((room_key, fertilizing), [])
+        if plant_id in queue:
+            queue.remove(plant_id)
+        await self._ask_feedback(room_key, fertilizing)
 
     async def _clear(self, room_key: str) -> None:
         await self._notify({"message": "clear_notification", "data": {"tag": _tag(room_key)}})
@@ -184,20 +218,8 @@ class Notifier:
             self._snooze(room_key)
             await self._clear(room_key)
             return
-        if action in (ACT_EARLY, ACT_LATE, ACT_FEARLY, ACT_FLATE):
-            direction = TOO_EARLY if action in (ACT_EARLY, ACT_FEARLY) else TOO_LATE
-            fert = action in (ACT_FEARLY, ACT_FLATE)
-            pool = self._fertilized if fert else self._watered
-            for plant_id in pool.pop(room_key, []):
-                await self.manager.async_feedback(
-                    plant_id, direction, KIND_FERTILIZING if fert else KIND_WATERING
-                )
-            await self._notify(
-                {
-                    "message": "clear_notification",
-                    "data": {"tag": f"{_tag(room_key)}_fb{'f' if fert else ''}"},
-                }
-            )
+        if action in (ACT_EARLY, ACT_LATE, ACT_OK, ACT_FEARLY, ACT_FLATE, ACT_FOK):
+            await self._on_answer(action, room_key)  # here the last part is the plant id
             return
         kind, event_type = {
             ACT_WATER: (KIND_WATERING, EVENT_WATERED),
@@ -216,8 +238,8 @@ class Notifier:
         await self._clear(room_key)
         if watered and self.entry.options.get(CONF_NOTIFY_FEEDBACK, True):
             fert = kind == KIND_FERTILIZING
-            (self._fertilized if fert else self._watered)[room_key] = watered
-            await self._ask_feedback(room_key, rooms[room_key][0], fert)
+            self._questions[(room_key, fert)] = watered
+            await self._ask_feedback(room_key, fert)
 
     def _snooze(self, room_key: str) -> None:
         if (cancel := self._snoozes.pop(room_key, None)) is not None:

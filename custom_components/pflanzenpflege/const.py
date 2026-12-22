@@ -74,6 +74,7 @@ SIGNAL_UPDATED = f"{DOMAIN}_updated"
 CONF_NOTIFY_SERVICES = "notify_services"
 CONF_NOTIFY_TIME = "notify_time"
 DEFAULT_NOTIFY_TIME = "08:00:00"
+UNDO_HOURS = 24  # care entries can be undone this long
 SNOOZE_HOURS = 3
 NO_ROOM_KEY = "none"
 

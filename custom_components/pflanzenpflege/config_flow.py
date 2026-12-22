@@ -10,6 +10,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentry,
     ConfigSubentryFlow,
     OptionsFlow,
     SubentryFlowResult,
@@ -26,6 +27,7 @@ from .plantbook import (
     suggest_water_need,
 )
 from .const import (
+    EVENT_WATERED,
     CONF_AREA,
     CONF_CREATED_AT,
     CONF_DRAINAGE,
@@ -70,6 +72,7 @@ from .const import (
 )
 
 CONF_NAME = "name"
+CONF_LINK_SPECIES = "link_species"
 
 
 def _select(options: list[str], key: str) -> selector.SelectSelector:
@@ -82,7 +85,9 @@ def _select(options: list[str], key: str) -> selector.SelectSelector:
     )
 
 
-def _plant_schema(defaults: dict[str, Any], reconfigure: bool = False) -> vol.Schema:
+def _plant_schema(
+    defaults: dict[str, Any], reconfigure: bool = False, can_link: bool = False
+) -> vol.Schema:
     """Build the plant form; defaults are shown as suggested values."""
 
     def opt(key: str) -> vol.Optional:
@@ -99,6 +104,10 @@ def _plant_schema(defaults: dict[str, Any], reconfigure: bool = False) -> vol.Sc
     if reconfigure and defaults.get(CONF_IMAGE_ID):
         photo_fields[vol.Optional(CONF_IMAGE_REMOVE, default=False)] = selector.BooleanSelector()
 
+    link_field: dict[Any, Any] = {}
+    if can_link:
+        link_field[vol.Optional(CONF_LINK_SPECIES, default=False)] = selector.BooleanSelector()
+
     return vol.Schema(
         {
             vol.Required(
@@ -106,6 +115,7 @@ def _plant_schema(defaults: dict[str, Any], reconfigure: bool = False) -> vol.Sc
             ): selector.TextSelector(),
             **photo_fields,
             opt(CONF_SPECIES): selector.TextSelector(),
+            **link_field,
             vol.Required(
                 CONF_WATER_NEED, default=defaults.get(CONF_WATER_NEED, "moderate")
             ): _select(WATER_NEEDS, "water_need"),
@@ -187,11 +197,17 @@ class PlantCareOptionsFlow(OptionsFlow):
         current = self.config_entry.options
         if user_input is not None:
             cleaned = {k: v for k, v in user_input.items() if v not in (None, "")}
+            # An emptied field means "no terms" and switches the daily sync off.
+            cleaned[CONF_SUGGEST_TERMS] = (user_input.get(CONF_SUGGEST_TERMS) or "").strip()
+            # The stored secret is never sent to the form; empty means unchanged.
+            stored = current.get(CONF_PLANTBOOK_SECRET)
+            if cleaned.get(CONF_PLANTBOOK_ID) and not cleaned.get(CONF_PLANTBOOK_SECRET) and stored:
+                cleaned[CONF_PLANTBOOK_SECRET] = stored
             cid = cleaned.get(CONF_PLANTBOOK_ID)
             secret = cleaned.get(CONF_PLANTBOOK_SECRET)
             if bool(cid) != bool(secret):
                 errors["base"] = "plantbook_incomplete"
-            elif cid and secret:
+            elif (cid, secret) != (current.get(CONF_PLANTBOOK_ID), stored) and cid:
                 try:
                     await PlantbookClient(self.hass, cid, secret).async_check()
                 except PlantbookAuthError:
@@ -262,8 +278,8 @@ class PlantCareOptionsFlow(OptionsFlow):
                     selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
                 ),
                 opt(CONF_PLANTBOOK_ID, selector.TextSelector()),
-                opt(
-                    CONF_PLANTBOOK_SECRET,
+                (
+                    vol.Optional(CONF_PLANTBOOK_SECRET),
                     selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                     ),
@@ -282,6 +298,7 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         self._pid: str | None = None
         self._defaults: dict[str, Any] = {}
         self._results: dict[str, str] = {}
+        self._edit: dict[str, Any] | None = None
 
     def _plantbook(self):
         """Return the OpenPlantbook cache with a client, if credentials exist."""
@@ -349,13 +366,15 @@ class PlantSubentryFlow(ConfigSubentryFlow):
         """Choose one of the search results."""
         if user_input is not None:
             pid = user_input["pid"]
+            if self._edit is not None:
+                return await self._finish_edit(self._edit, None if pid == "none" else pid)
             if pid != "none":
                 cache = self._plantbook()
                 if cache is not None:
                     await self._choose(cache, pid, self._results.get(pid, pid))
             return await self.async_step_details()
         options = [{"value": pid, "label": label} for pid, label in self._results.items()]
-        options.append({"value": "none", "label": "-"})
+        options.append({"value": "none", "label": "Ohne Artdaten" if self.hass.config.language.startswith("de") else "No species data"})
         return self.async_show_form(
             step_id="pick",
             data_schema=vol.Schema(
@@ -387,31 +406,90 @@ class PlantSubentryFlow(ConfigSubentryFlow):
             step_id="details", data_schema=_plant_schema(self._defaults)
         )
 
+    def _last_watered(self, subentry: ConfigSubentry) -> str | None:
+        """Date of the last logged watering, else the date given when adding the plant."""
+        data = getattr(self._get_entry(), "runtime_data", None)
+        last = data.history.last(subentry.subentry_id, EVENT_WATERED) if data else None
+        if last is not None:
+            return dt_util.as_local(last).date().isoformat()
+        return subentry.data.get(CONF_LAST_WATERED)
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Edit a plant."""
         subentry = self._get_reconfigure_subentry()
+        cache = self._plantbook()
+        errors: dict[str, str] = {}
+        defaults = {
+            CONF_NAME: subentry.title,
+            **subentry.data,
+            CONF_LAST_WATERED: self._last_watered(subentry),
+        }
         if user_input is not None:
             data = dict(user_input)
-            title = data.pop(CONF_NAME)
-            upload = data.pop(CONF_IMAGE_UPLOAD, None)
-            remove = data.pop(CONF_IMAGE_REMOVE, False)
-            old_image = subentry.data.get(CONF_IMAGE_ID)
-            if upload:
-                data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
-                await images.async_delete(self.hass, old_image)
-            elif remove:
-                await images.async_delete(self.hass, old_image)
-            elif old_image:
-                data[CONF_IMAGE_ID] = old_image
-            data[CONF_CREATED_AT] = subentry.data.get(CONF_CREATED_AT)
-            if subentry.data.get(CONF_PLANTBOOK_PID):
-                data[CONF_PLANTBOOK_PID] = subentry.data[CONF_PLANTBOOK_PID]
-            return self.async_update_and_abort(
-                self._get_entry(), subentry, title=title, data=data
-            )
-        defaults = {CONF_NAME: subentry.title, **subentry.data}
+            link = data.pop(CONF_LINK_SPECIES, False)
+            species = (data.get(CONF_SPECIES) or "").strip()
+            changed = species.casefold() != (subentry.data.get(CONF_SPECIES) or "").casefold()
+            if not (link or changed):
+                return await self._finish_edit(data, subentry.data.get(CONF_PLANTBOOK_PID))
+            if cache is None or len(species) < 3:
+                return await self._finish_edit(data, None)
+            try:
+                found = await cache.client.async_search(species)
+            except PlantbookError:
+                errors["base"] = "plantbook_connection"
+            else:
+                self._results = {
+                    r["pid"]: (r.get("display_pid") or r.get("alias") or r["pid"])
+                    for r in found
+                    if r.get("pid")
+                }
+                if self._results:
+                    self._edit = data
+                    return await self.async_step_pick()
+                if not link:
+                    return await self._finish_edit(data, None)
+                errors["base"] = "plantbook_no_results"
+            defaults = {**data, CONF_IMAGE_ID: subentry.data.get(CONF_IMAGE_ID)}
         return self.async_show_form(
-            step_id="reconfigure", data_schema=_plant_schema(defaults, reconfigure=True)
+            step_id="reconfigure",
+            data_schema=_plant_schema(defaults, reconfigure=True, can_link=cache is not None),
+            errors=errors,
+        )
+
+    async def _finish_edit(self, data: dict[str, Any], pid: str | None) -> SubentryFlowResult:
+        """Save an edited plant, optionally linked to a species."""
+        subentry = self._get_reconfigure_subentry()
+        data = dict(data)
+        title = data.pop(CONF_NAME)
+        upload = data.pop(CONF_IMAGE_UPLOAD, None)
+        remove = data.pop(CONF_IMAGE_REMOVE, False)
+        old_image = subentry.data.get(CONF_IMAGE_ID)
+        if upload:
+            data[CONF_IMAGE_ID] = await images.async_store_upload(self.hass, upload)
+            await images.async_delete(self.hass, old_image)
+        elif remove:
+            await images.async_delete(self.hass, old_image)
+        elif old_image:
+            data[CONF_IMAGE_ID] = old_image
+        data[CONF_CREATED_AT] = subentry.data.get(CONF_CREATED_AT)
+        if pid:
+            data[CONF_PLANTBOOK_PID] = pid
+        await self._correct_last_watered(subentry, data)
+        return self.async_update_and_abort(self._get_entry(), subentry, title=title, data=data)
+
+    async def _correct_last_watered(self, subentry: ConfigSubentry, data: dict[str, Any]) -> None:
+        """A changed date corrects the history once waterings were logged."""
+        runtime = getattr(self._get_entry(), "runtime_data", None)
+        if runtime is None or runtime.history.last(subentry.subentry_id, EVENT_WATERED) is None:
+            return  # nothing logged yet: the date in the plant data counts
+        given = data.pop(CONF_LAST_WATERED, None)
+        if subentry.data.get(CONF_LAST_WATERED):
+            data[CONF_LAST_WATERED] = subentry.data[CONF_LAST_WATERED]
+        if not given or given == self._last_watered(subentry):
+            return
+        day = min(dt_util.parse_date(given), dt_util.now().date())
+        await runtime.history.async_correct_last(
+            subentry.subentry_id, EVENT_WATERED, dt_util.as_utc(dt_util.start_of_local_day(day))
         )

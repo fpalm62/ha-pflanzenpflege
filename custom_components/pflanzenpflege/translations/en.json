@@ -22,6 +22,7 @@
           "data": {
             "name": "Name",
             "species": "Species",
+            "link_species": "Search species data in OpenPlantbook again",
             "area": "Area",
             "pot_diameter_cm": "Pot diameter",
             "pot_material": "Pot material",
@@ -239,7 +240,9 @@
           "notify_feedback": "Ask after watering whether the timing was right"
         },
         "data_description": {
-          "plantbook_client_id": "You create the credentials yourself at open.plantbook.io. They are stored only in Home Assistant. Check OpenPlantbook's terms of use first."
+          "plantbook_client_id": "You create the credentials yourself at open.plantbook.io. They are stored only in Home Assistant. Check OpenPlantbook's terms of use first.",
+          "plantbook_client_secret": "Leave empty to keep the stored secret.",
+          "suggestion_terms": "Leave empty to switch the daily sync off."
         }
       }
     },

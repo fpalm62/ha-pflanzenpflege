@@ -22,6 +22,7 @@
           "data": {
             "name": "Name",
             "species": "Art",
+            "link_species": "Artdaten in OpenPlantbook neu suchen",
             "area": "Bereich",
             "pot_diameter_cm": "Topfdurchmesser",
             "pot_material": "Topfmaterial",
@@ -239,7 +240,9 @@
           "notify_feedback": "Nach dem Gießen fragen, ob der Termin gepasst hat"
         },
         "data_description": {
-          "plantbook_client_id": "Zugangsdaten erzeugst du selbst auf open.plantbook.io. Sie werden nur in Home Assistant gespeichert. Prüfe vorher die Nutzungsbedingungen von OpenPlantbook."
+          "plantbook_client_id": "Zugangsdaten erzeugst du selbst auf open.plantbook.io. Sie werden nur in Home Assistant gespeichert. Prüfe vorher die Nutzungsbedingungen von OpenPlantbook.",
+          "plantbook_client_secret": "Leer lassen, um das gespeicherte Secret zu behalten.",
+          "suggestion_terms": "Leer lassen, um den täglichen Abgleich abzuschalten."
         }
       }
     },

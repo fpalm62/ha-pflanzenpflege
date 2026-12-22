@@ -4,6 +4,23 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.12.1] - 2026-12-22
+
+### Behoben
+- Die Raumkarte zeigt nach dem Anlegen oder Bearbeiten einer Pflanze wieder aktuelle Daten, ohne Neuladen der Seite
+- "Zuletzt gegossen" beim Bearbeiten korrigiert jetzt den Verlauf (neuere Gießeinträge werden dabei entfernt)
+- Eine geänderte Art behält nicht mehr die Artdaten der alten. Neue Option "Artdaten in OpenPlantbook neu suchen" beim Bearbeiten
+- Eingaben im Detailfenster gehen bei einer Aktualisierung nicht mehr verloren
+- Leere Suchbegriffe schalten den täglichen Abgleich ab, statt die Standardliste zu nutzen
+- Fotos in Karte und Push nutzen signierte Links, die mindestens 12 Stunden gelten
+- Buttons neuer Pflanzen tragen den Pflanzennamen in der Entity-ID
+
+### Geändert
+- "Rückgängig" gilt nur für Einträge der letzten 24 Stunden
+- Die Rückfrage im Push kommt pro Pflanze nacheinander, neu mit der Antwort "Passt"
+- Das gespeicherte OpenPlantbook-Secret wird nicht mehr an das Formular übertragen, leer lassen behält es
+- Raumkarte: ausgeschriebene Fristen, Winterpause beim Düngen, letzter Eintrag je Pflegeart, Hinweise und Pflegetipps zur Art, besseres Layout auf dem Handy, Bedienung per Tastatur
+
 ## [0.12.0] - 2026-12-21
 
 ### Hinzugefügt

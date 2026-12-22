@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
@@ -14,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .care import (
+    FERTILIZING_MONTHS,
     WateringResult,
     apply_rain_postponement,
     is_hydro,
@@ -40,6 +42,7 @@ from .const import (
     RAIN_WATERING_MM_24H,
     SIGNAL_UPDATED,
     SUBENTRY_PLANT,
+    UNDO_HOURS,
 )
 from .history import HistoryStore
 from .learning import TOO_EARLY, LearningStore
@@ -80,6 +83,14 @@ class CareStatus:
     attributes: dict[str, Any] = field(default_factory=dict)
 
 
+EVENT_FOR_KIND = {
+    KIND_WATERING: EVENT_WATERED,
+    KIND_FERTILIZING: EVENT_FERTILIZED,
+    KIND_REPOTTING: EVENT_REPOTTED,
+}
+PICTURE_VALID = timedelta(hours=24)
+
+
 class PlantCareManager:
     """Holds the trackers and computes the care status of plants."""
 
@@ -102,6 +113,7 @@ class PlantCareManager:
         self.weather = weather
         self.plantbook = plantbook
         self.learning = learning
+        self._pictures: dict[str, tuple[datetime, str]] = {}
 
     # --- lookup -----------------------------------------------------------
     def plants(self) -> list[Plant]:
@@ -315,14 +327,9 @@ class PlantCareManager:
 
     async def async_undo(self, plant_id: str, kind: str) -> bool:
         """Remove the last watering, fertilizing or repotting entry (and its feedback)."""
-        event_type = {
-            KIND_WATERING: EVENT_WATERED,
-            KIND_FERTILIZING: EVENT_FERTILIZED,
-            KIND_REPOTTING: EVENT_REPOTTED,
-        }.get(kind)
-        if event_type is None:
+        if not self.can_undo(plant_id, kind):
             return False
-        removed = await self.history.async_remove_last(plant_id, event_type)
+        removed = await self.history.async_remove_last(plant_id, EVENT_FOR_KIND[kind])
         if removed is None:
             return False
         when = dt_util.parse_datetime(removed["time"])
@@ -334,14 +341,32 @@ class PlantCareManager:
         self.notify()
         return True
 
+    def can_undo(self, plant_id: str, kind: str) -> bool:
+        """Only recent entries can be undone, so repeated taps cannot erase the history."""
+        event_type = EVENT_FOR_KIND.get(kind)
+        last = self.history.last(plant_id, event_type) if event_type else None
+        return last is not None and dt_util.utcnow() - last < timedelta(hours=UNDO_HOURS)
+
     def plant_picture(self, plant: Plant) -> str | None:
-        """URL of the photo of a plant (short-lived token URL), if it has one."""
+        """Signed URL of the photo of a plant, valid for at least 12 hours.
+
+        The token URL of image entities expires after a few minutes, too soon for
+        an open dashboard or a notification that is read later.
+        """
         if not plant.image_id:
             return None
         registry = er.async_get(self.hass)
         entity_id = registry.async_get_entity_id("image", DOMAIN, f"{plant.plant_id}_image")
-        state = self.hass.states.get(entity_id) if entity_id else None
-        return state.attributes.get("entity_picture") if state else None
+        if entity_id is None or self.hass.states.get(entity_id) is None:
+            return None
+        now = dt_util.utcnow()
+        cached = self._pictures.get(plant.image_id)
+        if cached is None or now - cached[0] > PICTURE_VALID / 2:
+            url = async_sign_path(
+                self.hass, f"/api/image_proxy/{entity_id}", PICTURE_VALID, use_content_user=True
+            )
+            cached = self._pictures[plant.image_id] = (now, url)
+        return cached[1]
 
     def overview(self, room: str | None = None) -> list[dict[str, Any]]:
         """All rooms with their plants and care status, for the room card."""
@@ -353,14 +378,24 @@ class PlantCareManager:
             if wanted and wanted not in (key.casefold(), name.casefold()):
                 continue
             tasks = {}
+            info: dict[str, Any] = {}
+            month = dt_util.now().month
             for kind in KINDS:
                 status = self.status(plant, kind)
+                if kind == KIND_WATERING:
+                    info = status.attributes
+                last = self.history.last(plant.plant_id, EVENT_FOR_KIND[kind])
                 tasks[kind] = {
                     "due": status.due.isoformat(),
                     "text": self.task_text(plant, kind),
                     "learned_factor": status.attributes.get("learned_factor"),
+                    "last": last.isoformat() if last else None,
+                    "season_break": (
+                        kind == KIND_FERTILIZING
+                        and not is_hydro(plant)
+                        and month not in FERTILIZING_MONTHS
+                    ),
                 }
-            events = self.history.events(plant.plant_id)
             rooms.setdefault(key, {"key": key, "name": name, "plants": []})["plants"].append(
                 {
                     "id": plant.plant_id,
@@ -368,14 +403,9 @@ class PlantCareManager:
                     "species": plant.species,
                     "picture": self.plant_picture(plant),
                     "tasks": tasks,
-                    "can_undo": {
-                        kind: any(e["type"] == ev for e in events)
-                        for kind, ev in (
-                            (KIND_WATERING, EVENT_WATERED),
-                            (KIND_FERTILIZING, EVENT_FERTILIZED),
-                            (KIND_REPOTTING, EVENT_REPOTTED),
-                        )
-                    },
+                    "can_undo": {kind: self.can_undo(plant.plant_id, kind) for kind in KINDS},
+                    "hints": info.get("species_hints") or {},
+                    "care": info.get("species_care") or {},
                     "health": [
                         {"type": e["type"], "time": e["time"], "note": e.get("note")}
                         for e in self.health_log(plant.plant_id, 3)

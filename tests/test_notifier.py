@@ -1,6 +1,8 @@
 """Tests for push reminders and buttons."""
 
-from homeassistant.config_entries import ConfigSubentryData
+from types import MappingProxyType
+
+from homeassistant.config_entries import ConfigSubentry, ConfigSubentryData
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -82,7 +84,9 @@ async def test_no_services_no_message(hass: HomeAssistant) -> None:
     assert calls == []
 
 
-async def test_photo_upload_entity_and_push(hass: HomeAssistant, tmp_path) -> None:
+async def test_photo_upload_entity_and_push(
+    hass: HomeAssistant, tmp_path, hass_client_no_auth
+) -> None:
     """A photo uploaded in the plant form becomes an image entity and is sent in the push."""
     import contextlib
     from unittest.mock import patch
@@ -135,7 +139,16 @@ async def test_photo_upload_entity_and_push(hass: HomeAssistant, tmp_path) -> No
     # the push picks the photo of a due plant that has one
     plant = next(p for p in entry.runtime_data.manager.plants() if p.name == "Photo plant")
     url = entry.runtime_data.notifier._room_picture([plant])
-    assert url and url.startswith("/api/image_proxy/")
+    # signed, so it still works after the token of the image entity has changed
+    assert url and url.startswith("/api/image_proxy/") and "authSig=" in url
+    assert entry.runtime_data.notifier._room_picture([plant]) == url
+    client = await hass_client_no_auth()
+    entity = hass.data["image"].get_entity(ent)
+    for _ in range(3):
+        entity.async_update_token()
+    response = await client.get(url)
+    assert response.status == 200 and response.content_type == "image/jpeg"
+    assert (await client.get(url.split("?")[0])).status in (401, 403)
 
 
 async def test_unused_photos_are_pruned(hass: HomeAssistant, tmp_path) -> None:
@@ -161,7 +174,7 @@ async def test_feedback_learning_via_push_and_buttons(hass: HomeAssistant) -> No
     assert asks, "feedback question was not sent"
 
     interval_before = data.manager.status(plant, "watering").attributes["interval_days"]
-    hass.bus.async_fire("mobile_app_notification_action", {"action": "PFLANZENPFLEGE|EARLY|room_a"})
+    hass.bus.async_fire("mobile_app_notification_action", {"action": f"PFLANZENPFLEGE|EARLY|{plant.plant_id}"})
     await hass.async_block_till_done()
     attrs = data.manager.status(plant, "watering").attributes
     assert attrs["learned_factor"] == 1.1 and attrs["feedback_count"] == 1
@@ -309,7 +322,39 @@ async def test_fertilize_push_asks_and_learns(hass: HomeAssistant) -> None:
     )
     await hass.async_block_till_done()
     assert any("_fbf" in c.data.get("data", {}).get("tag", "") for c in calls)
-    hass.bus.async_fire("mobile_app_notification_action", {"action": "PFLANZENPFLEGE|FLATE|room_a"})
+    hass.bus.async_fire("mobile_app_notification_action", {"action": f"PFLANZENPFLEGE|FLATE|{plant.plant_id}"})
     await hass.async_block_till_done()
     assert manager.learning.factor(plant.plant_id, "fertilizing") < 1.0
     assert manager.learning.factor(plant.plant_id) == 1.0
+
+
+async def test_push_asks_each_plant_on_its_own(hass: HomeAssistant) -> None:
+    """With several plants every one gets its own question and its own factor."""
+    entry, calls = await _setup_overdue(hass)
+    hass.config_entries.async_add_subentry(
+        entry,
+        ConfigSubentry(
+            subentry_type=SUBENTRY_PLANT,
+            title="Ivy",
+            unique_id=None,
+            data=MappingProxyType(
+                {"created_at": "2020-01-01", "area": "room_a", "water_need": "moderate"}
+            ),
+        ),
+    )
+    await hass.async_block_till_done()
+    manager = entry.runtime_data.manager
+    fern, ivy = sorted(manager.plants(), key=lambda p: p.name)
+
+    async def fire(action: str) -> dict:
+        calls.clear()
+        hass.bus.async_fire("mobile_app_notification_action", {"action": action})
+        await hass.async_block_till_done()
+        return calls[-1].data
+
+    assert "Fern" in (await fire("PFLANZENPFLEGE|WATER|room_a"))["title"]
+    assert "Ivy" in (await fire(f"PFLANZENPFLEGE|LATE|{fern.plant_id}"))["title"]
+    done = await fire(f"PFLANZENPFLEGE|OK|{ivy.plant_id}")
+    assert done["message"] == "clear_notification"
+    assert manager.learning.factor(fern.plant_id) < 1
+    assert manager.learning.factor(ivy.plant_id) == 1

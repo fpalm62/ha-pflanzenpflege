@@ -375,3 +375,85 @@ async def test_room_card_overview_care_undo_feedback(hass: HomeAssistant, hass_w
 
     await ws.send_json({"id": 5, "type": "pflanzenpflege/undo", "plant_id": "nope", "kind": "watering"})
     assert (await ws.receive_json())["success"] is False
+
+
+BASE = {"area": "room_a", "water_need": "moderate", "drainage": True}
+
+
+async def _edit(hass: HomeAssistant, entry: MockConfigEntry, sid: str, data: dict) -> dict:
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_PLANT), context={"source": "reconfigure", "subentry_id": sid}
+    )
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], data)
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_overview_stays_live_after_reload(hass: HomeAssistant, hass_ws_client) -> None:
+    """Adding a plant reloads the entry; an open card must not show old data."""
+    entry = await _setup(hass)
+    sid = await _add(hass, entry, {"name": "A", **BASE})
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "pflanzenpflege/overview"})
+    assert (await ws.receive_json())["success"]
+    await _add(hass, entry, {"name": "B", **BASE})
+    await ws.send_json({"id": 2, "type": "pflanzenpflege/care", "plant_id": sid, "action": "watered"})
+    event = None
+    while (msg := await ws.receive_json()).get("id") != 2:
+        event = msg
+    plants = {p["name"]: p for p in event["event"][0]["plants"]}
+    assert set(plants) == {"A", "B"}
+    assert plants["A"]["can_undo"]["watering"] is True
+
+
+async def test_editing_last_watered_corrects_history(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    sid = await _add(hass, entry, {"name": "A", **BASE})
+    await entry.runtime_data.manager.async_care(sid, "watered")
+    today = dt_util.now().date()
+
+    await _edit(hass, entry, sid, {"name": "A", **BASE, "last_watered": today.isoformat()})
+    events = entry.runtime_data.history.events(sid)
+    assert "note" not in events[0]  # unchanged date leaves the entry alone
+
+    day = today - timedelta(days=5)
+    await _edit(hass, entry, sid, {"name": "A", **BASE, "last_watered": day.isoformat()})
+    last = entry.runtime_data.history.last(sid, "watered")
+    assert dt_util.as_local(last).date() == day
+    assert len(entry.runtime_data.history.events(sid)) == 1
+
+
+async def test_undo_only_recent_entries(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    sid = await _add(hass, entry, {"name": "A", **BASE})
+    manager = entry.runtime_data.manager
+    await manager.history.async_add(sid, "watered", when=dt_util.utcnow() - timedelta(days=3))
+    await manager.async_care(sid, "watered")
+    assert await manager.async_undo(sid, "watering") is True
+    assert await manager.async_undo(sid, "watering") is False
+    assert len(manager.history.events(sid)) == 1
+
+
+async def test_changed_species_drops_old_link(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    sid = await _add(hass, entry, {"name": "A", "species": "Example one", **BASE})
+    sub = entry.subentries[sid]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, "plantbook_pid": "example one"}
+    )
+    await hass.async_block_till_done()
+    await _edit(hass, entry, sid, {"name": "A2", "species": "Example one", **BASE})
+    assert entry.subentries[sid].data["plantbook_pid"] == "example one"
+    await _edit(hass, entry, sid, {"name": "A2", "species": "Example two", **BASE})
+    assert "plantbook_pid" not in entry.subentries[sid].data
+
+
+async def test_button_entities_carry_the_plant_name(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    await _add(hass, entry, {"name": "Fern", **BASE})
+    ids = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.domain == "button"
+    ]
+    assert len(ids) == 7 and all("fern" in i for i in ids)

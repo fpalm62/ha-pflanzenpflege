@@ -48,7 +48,7 @@ class PflanzenpflegeSearchCard extends HTMLElement {
       </style>
       <ha-card header="${this._config.title || "Pflanzenart suchen"}">
         <div class="pending"></div>
-        <input type="search" placeholder="Name der Art, Vorschläge erscheinen beim Tippen" autocomplete="off" />
+        <input type="search" placeholder="Name der Art" aria-label="Name der Art" autocomplete="off" />
         <ul></ul>
         <div class="msg"></div>
         <div class="panel" hidden></div>
