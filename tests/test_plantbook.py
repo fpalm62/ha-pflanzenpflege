@@ -89,6 +89,38 @@ async def test_cache_fetches_once(hass: HomeAssistant, aioclient_mock):
     assert len(detail_calls) == 1
 
 
+def _detail_calls(aioclient_mock):
+    return [c for c in aioclient_mock.mock_calls if "detail" in c[1].path]
+
+
+async def test_rejected_category_falls_back(hass: HomeAssistant, aioclient_mock, caplog):
+    url = f"{API_BASE}/plant/detail/example plant/"
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 3600})
+    aioclient_mock.get(url, params={"include": "care,poison"}, status=400, text="bad include")
+    aioclient_mock.get(url, params={"include": "care"}, json=DETAIL)
+    client = PlantbookClient(hass, "id", "secret")
+    assert (await client.async_detail("example plant"))["max_temp"] == 28
+    assert "bad include" in caplog.text
+    assert len(_detail_calls(aioclient_mock)) == 2
+    await client.async_detail("example plant")  # remembered, no second attempt needed
+    assert len(_detail_calls(aioclient_mock)) == 3
+
+
+async def test_rejected_species_is_paused(hass: HomeAssistant, aioclient_mock, caplog, freezer):
+    aioclient_mock.post(TOKEN_URL, json={"access_token": "t", "expires_in": 864000})
+    aioclient_mock.get(f"{API_BASE}/plant/detail/example plant/", status=400, text="unknown pid")
+    cache = PlantbookCache(hass)
+    await cache.async_load()
+    cache.client = PlantbookClient(hass, "id", "secret")
+    assert await cache.async_ensure("example plant") is None
+    assert "unknown pid" in caplog.text
+    await cache.async_ensure("example plant")
+    assert len(_detail_calls(aioclient_mock)) == 2
+    freezer.tick(25 * 3600)
+    await cache.async_ensure("example plant")
+    assert len(_detail_calls(aioclient_mock)) == 4
+
+
 async def _setup_entry(hass: HomeAssistant, options=None):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 

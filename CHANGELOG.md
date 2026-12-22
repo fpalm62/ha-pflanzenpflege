@@ -4,6 +4,13 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [0.13.1] - 2026-12-22
+
+### Behoben
+- Lehnt OpenPlantbook die Abfrage der Artdetails mit Fehler 400 ab, wird sie ohne die Giftigkeitsdaten wiederholt
+- Die Begründung von OpenPlantbook steht jetzt im Log
+- Eine abgelehnte Art wird erst nach 24 Stunden erneut abgefragt statt jede Stunde
+
 ## [0.13.0] - 2026-12-22
 
 ### Neu

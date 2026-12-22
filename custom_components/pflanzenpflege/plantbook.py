@@ -24,6 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 API_BASE = "https://open.plantbook.io/api/v1"
 TOKEN_URL = f"{API_BASE}/token/"
 CACHE_TTL = timedelta(days=30)
+REJECTED_PAUSE = timedelta(hours=24)  # do not repeat a rejected lookup every hour
 STORE_VERSION = 1
 STORE_KEY = "pflanzenpflege.plantbook"
 SUGGEST_STORE_KEY = "pflanzenpflege.plantbook_suggestions"
@@ -56,6 +57,10 @@ class PlantbookConnectionError(PlantbookError):
     """The service could not be reached or returned an error."""
 
 
+class PlantbookRejectedError(PlantbookConnectionError):
+    """The service understood the request but rejected it (400)."""
+
+
 class PlantbookClient:
     """Minimal OpenPlantbook client (OAuth2 client credentials)."""
 
@@ -71,6 +76,7 @@ class PlantbookClient:
         self._client_id = client_id
         self._client_secret = client_secret
         self._token: str | None = None
+        self._include = "care,poison"
         self._token_until = 0.0
 
     async def _async_token(self) -> str:
@@ -121,6 +127,9 @@ class PlantbookClient:
                     return None
                 if resp.status == 429:
                     raise PlantbookConnectionError("rate limit reached")
+                if resp.status == 400:
+                    reason = " ".join((await resp.text(errors="replace")).split())[:300]
+                    raise PlantbookRejectedError(f"request failed (400): {reason}")
                 if resp.status >= 400:
                     raise PlantbookConnectionError(f"request failed ({resp.status})")
                 return await resp.json()
@@ -142,7 +151,16 @@ class PlantbookClient:
 
     async def async_detail(self, pid: str) -> dict[str, Any] | None:
         """Return the details of a species including care texts."""
-        data = await self._async_get(f"plant/detail/{pid}/", {"include": "care,poison"})
+        path = f"plant/detail/{pid}/"
+        try:
+            data = await self._async_get(path, {"include": self._include})
+        except PlantbookRejectedError as err:
+            if self._include == "care":
+                raise
+            # The extra category may be the reason; the species data matters more.
+            data = await self._async_get(path, {"include": "care"})
+            self._include = "care"
+            _LOGGER.warning("OpenPlantbook rejected the poison category, going on without: %s", err)
         return data if isinstance(data, dict) else None
 
 
@@ -156,6 +174,7 @@ class PlantbookCache:
         self._suggest_store: Store = Store(hass, STORE_VERSION, SUGGEST_STORE_KEY)
         self._suggest: dict[str, Any] = {"items": {}, "day": None, "requests": 0, "synced": None}
         self.client: PlantbookClient | None = None
+        self._rejected: dict[str, datetime] = {}
         self._pending: tuple[str, str, datetime] | None = None
 
     async def async_load(self) -> None:
@@ -267,9 +286,14 @@ class PlantbookCache:
         """Fetch a species if missing or stale; keep stale data on errors."""
         if not pid:
             return None
-        if self.client is not None and self._stale(pid):
+        rejected = self._rejected.get(pid)
+        paused = rejected is not None and dt_util.utcnow() - rejected < REJECTED_PAUSE
+        if self.client is not None and self._stale(pid) and not paused:
             try:
                 detail = await self.client.async_detail(pid)
+            except PlantbookRejectedError as err:
+                self._rejected[pid] = dt_util.utcnow()
+                _LOGGER.warning("OpenPlantbook rejected the lookup of %s: %s", pid, err)
             except PlantbookError as err:
                 _LOGGER.warning("OpenPlantbook lookup failed: %s", err)
             else:
