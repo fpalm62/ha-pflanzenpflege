@@ -17,7 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import images
+from . import images, plantnet
 from .const import (
     CONF_AREA,
     CONF_CREATED_AT,
@@ -27,6 +27,7 @@ from .const import (
     CONF_LIGHT,
     CONF_PLACEMENT,
     CONF_PLANTBOOK_PID,
+    CONF_PLANTNET_KEY,
     CONF_POT_DIAMETER,
     CONF_SPECIES,
     CONF_SUBSTRATE,
@@ -108,7 +109,11 @@ async def ws_overview(hass: HomeAssistant, connection, msg) -> None:
             return
         payload = manager.overview(msg.get("room"))
         if msg["full"]:
-            payload = {"rooms": payload, "vacation": manager.vacation.current()}
+            payload = {
+                "rooms": payload,
+                "vacation": manager.vacation.current(),
+                "identify": bool(manager.entry.options.get(CONF_PLANTNET_KEY)),
+            }
         connection.send_message(websocket_api.event_message(msg["id"], payload))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_UPDATED, push)
@@ -232,6 +237,39 @@ async def ws_plant_add(hass: HomeAssistant, connection, msg) -> None:
     )
     hass.config_entries.async_add_subentry(entry, subentry)
     connection.send_result(msg["id"], {"plant_id": subentry.subentry_id})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "pflanzenpflege/identify", vol.Required("file_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_identify(hass: HomeAssistant, connection, msg) -> None:
+    """Send an uploaded photo to Pl@ntNet and return probable species."""
+    manager = _manager(hass)
+    if manager is None:
+        connection.send_error(msg["id"], "not_loaded", "Pflanzenpflege lädt gerade neu.")
+        return
+    if not (key := manager.entry.options.get(CONF_PLANTNET_KEY)):
+        connection.send_error(msg["id"], "not_configured", "Pl@ntNet ist nicht eingerichtet.")
+        return
+    try:
+        photo = await images.async_read_upload(hass, msg["file_id"])
+    except (OSError, ValueError, ImportError) as err:
+        _LOGGER.debug("Photo not usable: %s", err)
+        connection.send_error(msg["id"], "invalid_photo", "Das Foto konnte nicht gelesen werden.")
+        return
+    try:
+        found = await plantnet.async_identify(hass, key, photo)
+    except plantnet.PlantnetAuthError:
+        connection.send_error(msg["id"], "auth", "Pl@ntNet hat den API-Schlüssel abgelehnt.")
+    except plantnet.PlantnetQuotaError:
+        connection.send_error(msg["id"], "quota", "Das Tageslimit von Pl@ntNet ist erreicht.")
+    except plantnet.PlantnetError as err:
+        _LOGGER.warning("Pl@ntNet identification failed: %s", err)
+        connection.send_error(msg["id"], "unavailable", "Pl@ntNet ist gerade nicht erreichbar.")
+    else:
+        connection.send_result(msg["id"], found)
 
 
 async def _store_photo(hass: HomeAssistant, connection, msg) -> str | None:
@@ -363,6 +401,7 @@ async def async_register(hass: HomeAssistant) -> None:
         ws_undo,
         ws_feedback,
         ws_plant_add,
+        ws_identify,
         ws_photos,
         ws_photo_add,
         ws_photo_delete,

@@ -87,6 +87,10 @@
       save: "Speichern",
       saveNext: "Speichern und nächste",
       saved: (n) => `${n} gespeichert.`,
+      identify: "Art erkennen (Pl@ntNet)",
+      identifying: "Foto wird erkannt ...",
+      identifyHint: "Vorschläge von Pl@ntNet, bitte prüfen:",
+      identifyNone: "Keine Pflanze erkannt. Versuch es mit einem Blatt oder einer Blüte aus der Nähe.",
       missing: "Name und Raum fehlen noch.",
       round: "Gießrunde",
       roundOf: (i, n) => `Pflanze ${i} von ${n}`,
@@ -202,6 +206,10 @@
       save: "Save",
       saveNext: "Save and next",
       saved: (n) => `${n} saved.`,
+      identify: "Identify species (Pl@ntNet)",
+      identifying: "Identifying ...",
+      identifyHint: "Suggestions from Pl@ntNet, please check:",
+      identifyNone: "No plant recognized. Try a leaf or flower up close.",
       missing: "Name and room are missing.",
       round: "Watering round",
       roundOf: (i, n) => `Plant ${i} of ${n}`,
@@ -447,6 +455,7 @@
         const unsub = await this._hass.connection.subscribeMessage((data) => {
           this._rooms = data.rooms;
           this._vacation = data.vacation;
+          this._canIdentify = data.identify;
           this._render();
         }, message);
         if (this._unsub === null && this.isConnected) {
@@ -991,6 +1000,8 @@
           <div><label for="placement">${esc(t.placement)}</label><select id="placement">${options(["indoor", "outdoor"])}</select></div>
         </div>
         <label for="photo">${esc(t.photo)}</label><input id="photo" type="file" accept="image/*">
+        <div class="row" id="identify" hidden><button data-act="identify">${esc(t.identify)}</button></div>
+        <div data-region="guesses"></div>
         <details><summary>${esc(t.more)}</summary><div class="two">
           <div><label for="water_need">${esc(t.waterNeed)}</label><select id="water_need">${options(["dry", "moderate", "wet"], t.auto)}</select></div>
           <div><label for="pot_diameter_cm">${esc(t.pot)}</label><input id="pot_diameter_cm" inputmode="decimal"></div>
@@ -1009,6 +1020,16 @@
           this._field("species").value = data.name;
           if (!this._field("name").value.trim()) this._field("name").value = data.name;
           this._region("hits", "");
+        } else if (data.act === "identify") {
+          this._identify();
+        } else if (data.act === "guess") {
+          this._pid = null;
+          this._field("species").value = data.species;
+          if (!this._field("name").value.trim()) this._field("name").value = data.name || data.species;
+          this._region("guesses", "");
+          this._message("");
+          // Offer the matching species data; the user picks the entry.
+          if (!this._noSearch) this._searchSpecies(data.species);
         } else {
           this._savePlant(data.act === "next");
         }
@@ -1027,7 +1048,44 @@
         }
         this._searchTimer = setTimeout(() => this._searchSpecies(query), 400);
       });
+      this._field("photo").addEventListener("change", () => this._photoChanged());
       this._field("name").focus();
+    }
+
+    _photoChanged() {
+      this._region("guesses", "");
+      this._field("identify").hidden = !(this._canIdentify && this._field("photo").files.length);
+    }
+
+    async _identify() {
+      const t = this._t;
+      const input = this._field("photo");
+      const file = input.files[0];
+      if (!file || this._identifying) return;
+      this._identifying = true;
+      this._region("guesses", "");
+      this._message(t.identifying);
+      const current = () => this._field("photo") === input && input.files[0] === file;
+      try {
+        const found = await this._hass.connection.sendMessagePromise({
+          type: "pflanzenpflege/identify",
+          file_id: await this._upload(file),
+        });
+        if (!current()) return;
+        this._message(found.length ? "" : t.identifyNone);
+        if (!found.length) return;
+        const rows = found
+          .map(
+            (f) => `<button data-act="guess" data-species="${esc(f.species)}" data-name="${esc(f.common_name || "")}">
+              ${esc(f.common_name ? `${f.common_name} (${f.species})` : f.species)}, ${Math.round(f.score * 100)} %</button>`
+          )
+          .join("");
+        this._region("guesses", `<div class="s">${esc(t.identifyHint)}</div><div class="hits">${rows}</div>`);
+      } catch (err) {
+        if (current()) this._message(`${t.error}: ${(err && err.message) || err}`, true);
+      } finally {
+        this._identifying = false;
+      }
     }
 
     async _searchSpecies(query) {
@@ -1088,6 +1146,7 @@
         // Room, place and the other details usually stay the same for the next plant.
         for (const key of ["name", "species", "photo", "pot_diameter_cm"]) this._field(key).value = "";
         this._field("water_need").value = "";
+        this._photoChanged();
         this._pid = null;
         this._dirty = false;
         this._region("hits", "");

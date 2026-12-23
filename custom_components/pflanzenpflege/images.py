@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import time
 import uuid
@@ -15,6 +16,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 MAX_SIDE = 1024
+IDENTIFY_SIDE = 1600
 
 
 def image_dir(hass: HomeAssistant) -> Path:
@@ -52,6 +54,23 @@ async def async_store_upload(hass: HomeAssistant, file_id: str) -> str:
 
     await hass.async_add_executor_job(_run)
     return image_id
+
+
+async def async_read_upload(hass: HomeAssistant, file_id: str) -> bytes:
+    """Return an uploaded photo as JPEG without metadata such as the location."""
+
+    def _run() -> bytes:
+        from PIL import Image, ImageOps  # noqa: PLC0415
+
+        out = io.BytesIO()
+        with process_uploaded_file(hass, file_id) as source, Image.open(source) as img:
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            img.thumbnail((IDENTIFY_SIDE, IDENTIFY_SIDE))
+            img.info.clear()
+            img.save(out, "JPEG", quality=90)
+        return out.getvalue()
+
+    return await hass.async_add_executor_job(_run)
 
 
 async def async_delete(hass: HomeAssistant, image_id: str | None) -> None:

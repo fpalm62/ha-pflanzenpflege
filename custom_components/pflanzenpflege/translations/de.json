@@ -296,6 +296,17 @@
               "announce_tts": "Sprachausgabe (TTS)",
               "announce_time": "Uhrzeit der Ansage"
             }
+          },
+          "identify": {
+            "name": "Pflanzenerkennung per Foto (optional)",
+            "data": {
+              "plantnet_enabled": "Pl@ntNet nutzen",
+              "plantnet_api_key": "Pl@ntNet API-Schlüssel"
+            },
+            "data_description": {
+              "plantnet_enabled": "Ausschalten löscht den gespeicherten Schlüssel.",
+              "plantnet_api_key": "Den Schlüssel erzeugst du auf my.plantnet.org. Leer lassen, um den gespeicherten zu behalten. Ein Foto wird nur gesendet, wenn du in der Karte auf \"Art erkennen\" tippst."
+            }
           }
         }
       }
@@ -303,7 +314,10 @@
     "error": {
       "plantbook_incomplete": "Bitte Client-ID und Secret beide ausfüllen oder beide leer lassen.",
       "plantbook_auth": "OpenPlantbook hat die Zugangsdaten abgelehnt.",
-      "plantbook_connection": "OpenPlantbook ist nicht erreichbar."
+      "plantbook_connection": "OpenPlantbook ist nicht erreichbar.",
+      "plantnet_incomplete": "Bitte den Pl@ntNet API-Schlüssel eintragen.",
+      "plantnet_auth": "Pl@ntNet hat den API-Schlüssel abgelehnt.",
+      "plantnet_connection": "Pl@ntNet ist nicht erreichbar."
     }
   }
 }

@@ -21,6 +21,7 @@ from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
 from . import images
+from . import plantnet
 from .plantbook import (
     PlantbookAuthError,
     PlantbookClient,
@@ -67,6 +68,8 @@ from .const import (
     CONF_PLANTBOOK_ID,
     CONF_PLANTBOOK_PID,
     CONF_PLANTBOOK_SECRET,
+    CONF_PLANTNET_ENABLED,
+    CONF_PLANTNET_KEY,
     CONF_PURCHASE_DATE,
     CONF_SPECIES,
     CONF_SUBSTRATE,
@@ -89,6 +92,7 @@ CONF_NAME = "name"
 CONF_LINK_SPECIES = "link_species"
 SECTION_ADVANCED = "advanced"
 SECTION_ANNOUNCE = "announce"
+SECTION_IDENTIFY = "identify"
 OUTDOOR_FIELDS = (CONF_RAIN_PROTECTED, CONF_HARDY, CONF_WEATHER_ENTITY, CONF_PRECIP_ENTITY)
 LAST_CARE = {
     CONF_LAST_WATERED: EVENT_WATERED,
@@ -260,7 +264,7 @@ class PlantCareOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         current = self.config_entry.options
         if user_input is not None:
-            user_input = _flatten(user_input, SECTION_ANNOUNCE)
+            user_input = _flatten(_flatten(user_input, SECTION_ANNOUNCE), SECTION_IDENTIFY)
             cleaned = {k: v for k, v in user_input.items() if v not in (None, "")}
             # An emptied field means "no terms" and switches the daily sync off.
             cleaned[CONF_SUGGEST_TERMS] = (user_input.get(CONF_SUGGEST_TERMS) or "").strip()
@@ -279,6 +283,23 @@ class PlantCareOptionsFlow(OptionsFlow):
                     errors["base"] = "plantbook_auth"
                 except PlantbookError:
                     errors["base"] = "plantbook_connection"
+            # A typed key wins; otherwise the stored one stays while the switch is on.
+            enabled = cleaned.pop(CONF_PLANTNET_ENABLED, False)
+            stored_key = self.config_entry.options.get(CONF_PLANTNET_KEY)
+            key = (cleaned.pop(CONF_PLANTNET_KEY, None) or "").strip()
+            if not key and enabled:
+                key = stored_key
+                if not key:
+                    errors["base"] = "plantnet_incomplete"
+            if key:
+                cleaned[CONF_PLANTNET_KEY] = key
+            if key and key != stored_key and not errors:
+                try:
+                    await plantnet.async_check(self.hass, key)
+                except plantnet.PlantnetAuthError:
+                    errors["base"] = "plantnet_auth"
+                except plantnet.PlantnetError:
+                    errors["base"] = "plantnet_connection"
             if not errors:
                 return self.async_create_entry(data=cleaned)
             current = cleaned
@@ -387,6 +408,25 @@ class PlantCareOptionsFlow(OptionsFlow):
                                     ),
                                 ]
                             )
+                        ),
+                        {"collapsed": True},
+                    ),
+                ),
+                (
+                    vol.Required(SECTION_IDENTIFY, default={}),
+                    section(
+                        vol.Schema(
+                            {
+                                vol.Optional(
+                                    CONF_PLANTNET_ENABLED,
+                                    default=bool(current.get(CONF_PLANTNET_KEY)),
+                                ): selector.BooleanSelector(),
+                                vol.Optional(CONF_PLANTNET_KEY): selector.TextSelector(
+                                    selector.TextSelectorConfig(
+                                        type=selector.TextSelectorType.PASSWORD
+                                    )
+                                ),
+                            }
                         ),
                         {"collapsed": True},
                     ),

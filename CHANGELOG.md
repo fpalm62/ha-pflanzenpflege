@@ -4,7 +4,10 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
-## [Unreleased]
+## [0.14.0] - 2026-12-23
+
+### Neu
+- **Pflanzenerkennung per Foto** beim Anlegen in der Raumkarte über [Pl@ntNet](https://my.plantnet.org) (optional, eigener API-Schlüssel). Das Foto wird erst beim Tippen auf "Art erkennen" gesendet, ohne Metadaten wie den Standort
 
 ### Geändert
 - Artdetails werden ohne Giftigkeitsdaten abgefragt, weil OpenPlantbook diese Kategorie nicht kennt. Das spart eine Anfrage und die Warnung im Log. Die Giftigkeit wird pro Pflanze im Formular gesetzt

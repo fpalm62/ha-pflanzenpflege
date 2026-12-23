@@ -296,6 +296,17 @@
               "announce_tts": "Text-to-speech",
               "announce_time": "Time of the announcement"
             }
+          },
+          "identify": {
+            "name": "Identify plants from a photo (optional)",
+            "data": {
+              "plantnet_enabled": "Use Pl@ntNet",
+              "plantnet_api_key": "Pl@ntNet API key"
+            },
+            "data_description": {
+              "plantnet_enabled": "Switching it off deletes the stored key.",
+              "plantnet_api_key": "Create the key at my.plantnet.org. Leave empty to keep the stored one. A photo is only sent when you tap \"Identify species\" in the card."
+            }
           }
         }
       }
@@ -303,7 +314,10 @@
     "error": {
       "plantbook_incomplete": "Fill in both client ID and secret, or leave both empty.",
       "plantbook_auth": "OpenPlantbook rejected the credentials.",
-      "plantbook_connection": "OpenPlantbook cannot be reached."
+      "plantbook_connection": "OpenPlantbook cannot be reached.",
+      "plantnet_incomplete": "Please enter the Pl@ntNet API key.",
+      "plantnet_auth": "Pl@ntNet rejected the API key.",
+      "plantnet_connection": "Pl@ntNet cannot be reached."
     }
   }
 }

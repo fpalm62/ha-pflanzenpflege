@@ -113,6 +113,16 @@ Beim Hinzufügen oder Bearbeiten einer Pflanze kannst du ein Foto hochladen. Es 
 - **Push:** Die Nachricht eines Raums enthält das Foto der ersten fälligen Pflanze mit Foto. Die Companion-App muss dafür Home Assistant erreichen.
 - Die Todo-Liste kann technisch keine Bilder zeigen.
 
+### Pflanzenerkennung per Foto (optional)
+
+Erzeuge auf [my.plantnet.org](https://my.plantnet.org) einen API-Schlüssel und trage ihn in den Optionen unter "Pflanzenerkennung per Foto" ein. Er liegt nur in deinem Home Assistant. Danach erscheint in der Raumkarte beim Anlegen einer Pflanze nach der Fotoauswahl der Button "Art erkennen". Du bekommst bis zu fünf Vorschläge mit Wahrscheinlichkeit und wählst selbst aus. Ist OpenPlantbook eingerichtet, wird die gewählte Art dort gesucht.
+
+- **Datenschutz:** Erst beim Tippen auf den Button geht das Foto an Pl@ntNet, verkleinert und ohne Metadaten wie den Standort.
+- **Limit:** Kostenlos sind laut Pl@ntNet bis zu 500 Erkennungen pro Tag (Stand Dezember 2026). Es gelten die [Nutzungsbedingungen](https://my.plantnet.org/terms_of_use).
+- **Tipp:** Blüten und Früchte werden besser erkannt als Blätter.
+
+The image-based plant species identification service used, is based on the Pl@ntNet recognition API, regularly updated and accessible through the site https://my.plantnet.org/
+
 ### Artdaten über OpenPlantbook (optional)
 
 Die Integration kann Artdaten von [OpenPlantbook](https://open.plantbook.io) abrufen. Dafür legst du dort ein Konto an, erzeugst unter "API keys" eine Client-ID samt Secret und trägst beides in den Optionen der Integration ein. Sie liegen nur in deinem Home Assistant. Dieses Repository enthält keine Daten der Datenbank. Abgerufene Arten werden lokal 30 Tage zwischengespeichert. Lies vorab die Nutzungsbedingungen von OpenPlantbook, sie gelten für deine Nutzung.
@@ -142,7 +152,6 @@ tools: true # optional, false blendet Gießrunde, Pflanze und Urlaub aus
 ## Geplant
 
 1. Weitere Artdatenquellen und eigene Profile
-2. Erkennen von Pflanzen über ein Foto
 
 ## Installation
 

@@ -30,6 +30,8 @@ CONF_IMAGE_UPLOAD = "photo"
 CONF_IMAGE_REMOVE = "remove_photo"
 CONF_PLANTBOOK_ID = "plantbook_client_id"
 CONF_PLANTBOOK_SECRET = "plantbook_client_secret"
+CONF_PLANTNET_ENABLED = "plantnet_enabled"  # form only: switching it off deletes the key
+CONF_PLANTNET_KEY = "plantnet_api_key"
 
 WATER_NEEDS = ["dry", "moderate", "wet"]
 POT_MATERIALS = ["clay", "plastic", "ceramic", "other"]
