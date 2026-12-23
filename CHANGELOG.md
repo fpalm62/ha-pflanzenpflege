@@ -4,6 +4,11 @@ Alle Änderungen an diesem Projekt. Format nach [Keep a Changelog](https://keepa
 
 Beim Erhöhen der Version in `manifest.json` zuerst hier einen Abschnitt `## [x.y.z] - Datum` anlegen. Der Release-Workflow übernimmt ihn als Versionshinweise.
 
+## [Unreleased]
+
+### Geändert
+- Artdetails werden ohne Giftigkeitsdaten abgefragt, weil OpenPlantbook diese Kategorie nicht kennt. Das spart eine Anfrage und die Warnung im Log. Die Giftigkeit wird pro Pflanze im Formular gesetzt
+
 ## [0.13.1] - 2026-12-22
 
 ### Behoben

@@ -76,7 +76,6 @@ class PlantbookClient:
         self._client_id = client_id
         self._client_secret = client_secret
         self._token: str | None = None
-        self._include = "care,poison"
         self._token_until = 0.0
 
     async def _async_token(self) -> str:
@@ -151,16 +150,8 @@ class PlantbookClient:
 
     async def async_detail(self, pid: str) -> dict[str, Any] | None:
         """Return the details of a species including care texts."""
-        path = f"plant/detail/{pid}/"
-        try:
-            data = await self._async_get(path, {"include": self._include})
-        except PlantbookRejectedError as err:
-            if self._include == "care":
-                raise
-            # The extra category may be the reason; the species data matters more.
-            data = await self._async_get(path, {"include": "care"})
-            self._include = "care"
-            _LOGGER.warning("OpenPlantbook rejected the poison category, going on without: %s", err)
+        # "care" is the only extra category the service accepts.
+        data = await self._async_get(f"plant/detail/{pid}/", {"include": "care"})
         return data if isinstance(data, dict) else None
 
 
@@ -394,7 +385,7 @@ _KNOWN_KEYS = {
 
 
 def extra_fields(detail: dict[str, Any] | None) -> dict[str, Any]:
-    """Return fields of the detail that this integration does not use yet (e.g. poison)."""
+    """Return fields of the detail that this integration does not use yet."""
     return {k: v for k, v in (detail or {}).items() if k not in _KNOWN_KEYS and v not in (None, "")}
 
 
